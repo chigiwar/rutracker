@@ -9,9 +9,9 @@ Desktop app to browse and search a local copy of the unofficial RuTracker dump
 ## Goals (decided by the user)
 - Import the `.xml.xz` dump into SQLite from the UI.
 - Update the existing database from a newer dump file, from the UI. Mandatory scenario.
-- Full-text search over titles and/or descriptions.
+- Full-text search over titles and/or descriptions, including phrase search.
 - Category tree: searchable, filterable, several categories selected at once.
-- Sort by publication date, size, name.
+- Sort by publication date, size, name, and relevance of the match.
 - Copy a magnet link.
 - Save a `.torrent` built from metadata fetched from peers via the magnet link.
 
@@ -37,7 +37,9 @@ Desktop app to browse and search a local copy of the unofficial RuTracker dump
   usable database and can be run again. Search keeps working during an update.
 - **Deleted releases** (`<del/>`): stored, hidden by default, with a toggle.
 - **Search:** scope is titles, descriptions or both; Russian and English word forms match.
-- **Sort:** date (default, newest first), size, name; both directions.
+- **Phrases:** words in quotes must be adjacent and in order; word forms still match.
+- **Sort:** date (default, newest first), size, name, in both directions; relevance when there
+  is search text, with title matches weighing more than description matches.
 - **Layout:** category tree | search, chips and results | details (description, files, actions).
 - **.torrent:** fetch metadata only, verify it against the infohash, then save. After a
   60 s timeout, offer the magnet link instead.
@@ -50,5 +52,4 @@ Desktop app to browse and search a local copy of the unofficial RuTracker dump
 - Remote images in descriptions are not loaded until the user asks.
 - `tracker_id` 0 is undocumented; its count equals the number of deleted releases (92,195).
   Emit a magnet without a tracker.
-- Search matches all words, not exact phrases: this keeps the index smaller
-  in exchange for no quoted-phrase search.
+- The index stores word positions for phrase search, at a cost of about 2-3 GB.
