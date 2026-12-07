@@ -7,12 +7,13 @@ const alias = { '@shared': resolve('src/shared'), '@core': resolve('src/core') }
 // Main-process code and the sandboxed preload are emitted as CommonJS
 // (sandboxed preloads cannot be ES modules). To add a utility process or a worker
 // thread later, add another entry to `build.rollupOptions.input` of `main`.
-const cjs = { output: { format: 'cjs' as const, entryFileNames: '[name].js' } }
+// Chunks stay next to the entries because importer.ts finds prepare-worker.js relative to itself.
+const cjs = { output: { format: 'cjs' as const, entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' } }
 
 export default defineConfig({
   main: {
     resolve: { alias },
-    build: { rollupOptions: { input: { index: resolve('src/main/index.ts') }, ...cjs } }
+    build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), 'prepare-worker': resolve('src/core/prepare-worker.ts') }, ...cjs } }
   },
   preload: {
     resolve: { alias },

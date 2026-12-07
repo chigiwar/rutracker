@@ -12,7 +12,11 @@ Status: application shell only (Electron + React + TypeScript via electron-vite)
 - `npm run build`: build main, preload and renderer into `out/`
 - `npm run typecheck`: main, preload, renderer, core and tests
 - `npm test` (or `npx vitest run`): unit tests
+- `npm run import -- <dump.xml.xz> <db> [--limit N]`: import without the app, with statistics
 - `npm run dist`: build, then package with electron-builder (config comes later)
+
+Node runs `scripts/` and the import worker straight from source in tests, so `src/core` files they
+load import each other with the `.ts` extension and use only erasable TypeScript syntax.
 
 Design: `docs/superpowers/specs/2026-12-07-rutracker-browser-design.md`. Read it first.
 

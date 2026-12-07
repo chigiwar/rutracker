@@ -1,6 +1,7 @@
 import { newStemmer } from 'snowball-stemmers'
 
-const CACHE_LIMIT = 1_000_000
+// Every import worker has its own cache, so this is paid several times over.
+const CACHE_LIMIT = 200_000
 // Longest tag we will look at; a '[' with no ']' within this many characters is plain text.
 const MAX_TAG_LENGTH = 300
 
