@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NotADumpError, TruncatedError, splitRecords } from '../src/core/splitter'
+import { MAX_RECORD_BYTES, NotADumpError, TruncatedError, splitRecords } from '../src/core/splitter'
 import { dumpXml, releaseXml } from './fixtures/make'
 
 async function* chunked(buf: Buffer, size: number): AsyncGenerator<Buffer> {
@@ -43,6 +43,28 @@ describe('splitRecords', () => {
       expect(out).toHaveLength(big.length)
       out.forEach((b, i) => expect(b.equals(Buffer.from(big[i].slice(0, -1)))).toBe(true))
     })
+  })
+
+  it('refuses a record over the limit, without reading on', async () => {
+    expect(MAX_RECORD_BYTES).toBe(64 * 1024 * 1024)
+    const record = releaseXml({ content: 'x'.repeat(2000) })
+    const xml = Buffer.from(dumpXml([releaseXml(), record]))
+    const size = record.length - 1 // the last line break is not part of it
+    for (const chunk of [100, xml.length]) {
+      expect(await collect(splitRecords(chunked(xml, chunk), size))).toHaveLength(2)
+      await expect(collect(splitRecords(chunked(xml, chunk), size - 1))).rejects.toThrow(NotADumpError)
+    }
+
+    let read = 0
+    async function* endless() {
+      yield Buffer.from('<torrents>\n<torrent id="1">')
+      for (;;) {
+        read += 1000
+        yield Buffer.alloc(1000, '\n</torrent>\n')
+      }
+    }
+    await expect(collect(splitRecords(endless(), 10_000))).rejects.toThrow(NotADumpError)
+    expect(read).toBeLessThanOrEqual(11_000)
   })
 
   it('handles an empty dump', async () => {
