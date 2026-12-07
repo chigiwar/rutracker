@@ -108,7 +108,7 @@ button.settings-button { width: 30px; height: 30px; anchor-name: --settings; }
 .virtual { flex: 1; min-height: 0; overflow: hidden auto; overflow-anchor: none; }
 .virtual:focus-visible { outline-offset: -2px; }
 .stale { opacity: 0.55; transition: opacity 0.2s 0.4s; }
-.row { display: grid; grid-template: 18px 16px / minmax(0, 1fr) auto; align-content: center; column-gap: 16px; height: 100%; padding-inline: 14px; border-bottom: 1px solid color-mix(in srgb, var(--line), transparent 45%); }
+.row { display: grid; grid-template: 18px 16px / minmax(0, 1fr) auto; align-content: center; column-gap: 16px; height: 100%; padding-inline: 14px 18px; border-bottom: 1px solid color-mix(in srgb, var(--line), transparent 45%); }
 .row > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row-name { font-size: 13.5px; font-weight: 500; line-height: 18px; }
 .row-rest, .row-date { font-size: 12px; line-height: 16px; color: var(--quiet); }
