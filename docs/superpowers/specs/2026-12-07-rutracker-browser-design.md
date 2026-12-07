@@ -48,4 +48,7 @@ Desktop app to browse and search a local copy of the unofficial RuTracker dump
 - Topics missing from a newer dump are kept; only `<del/>` marks deletion.
 - An older dump than the current one is refused unless the user confirms.
 - Remote images in descriptions are not loaded until the user asks.
-- `tracker_id` 0 occurs in the dump but is undocumented: emit a magnet without a tracker.
+- `tracker_id` 0 is undocumented; its count equals the number of deleted releases (92,195).
+  Emit a magnet without a tracker.
+- Search matches all words, not exact phrases: this keeps the index smaller
+  in exchange for no quoted-phrase search.
