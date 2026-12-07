@@ -38,6 +38,14 @@ describe('selection', () => {
     expect(selectedNodes(nested, new Set([1])).flatMap((n) => n.forumIds)).toEqual([1])
   })
 
+  it.each([3, 0])('removes the chip of a parent forum that has %i releases of its own', (count) => {
+    const nested = buildTree([{ id: 10, name: 'Игры - Windows', count }, { id: 11, name: 'Игры - Windows - Квесты', count: 4 }])
+    const selected = new Set([10])
+    const chips = selectedNodes(nested, selected)
+    expect(chips.map((n) => n.name)).toContain('Windows')
+    expect([...chips.reduce((s, chip) => toggleNode(chip, s), selected as ReadonlySet<number>)]).toEqual([])
+  })
+
   it('keeps a whole category selected when an import adds forums to it', () => {
     const grown = buildTree([...forums, { id: 5, name: 'Кино - Сериалы', count: 1 }])
     expect([...carrySelection(tree, grown, new Set([1, 2, 3]))].sort()).toEqual([1, 2, 3, 5])

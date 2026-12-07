@@ -39,7 +39,7 @@ export function selectedNodes(nodes: CategoryNode[], selected: Selection): Categ
     // A forum can have subforums and releases of its own.
     const inChildren = new Set(node.children.flatMap((c) => c.forumIds))
     const own = node.forumIds.filter((id) => selected.has(id) && !inChildren.has(id))
-    const self = own.length ? [{ ...node, forumIds: own, children: [] }] : []
+    const self = own.length ? [{ ...node, forumIds: own, filledIds: node.filledIds.filter((id) => own.includes(id)), children: [] }] : []
     return [...self, ...selectedNodes(node.children, selected)]
   })
 }
