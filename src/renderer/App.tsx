@@ -10,7 +10,7 @@ import { Splitter } from './components/Splitter.tsx'
 import type { ListHandle } from './components/VirtualList.tsx'
 import { createI18n, I18nContext, languageChoice, resolveLanguage, useI18n } from './i18n.ts'
 import { defaultDir, isFindKey, prefs, type Query, Results, type Sort, validSort } from './state.ts'
-import { carrySelection, type Selection, selectedNodes, toggleNode } from './tree.ts'
+import { carrySelection, coversAll, type Selection, selectedNodes, toggleNode, withReleases } from './tree.ts'
 import { type Importer, useImport } from './useImport.ts'
 import { useTorrents } from './useTorrents.ts'
 
@@ -173,7 +173,7 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
   // Results
   const [results] = useState(() => new Results((p) => window.api.search(p)))
   const snapshot = useSyncExternalStore(results.subscribe, results.snapshot)
-  const everything = selected.size === categories.reduce((n, c) => n + c.forumIds.length, 0)
+  const everything = coversAll(categories, selected)
   const query = useMemo<Query>(
     () => ({ text: searchedText, scope, forumIds: everything ? [] : [...selected], includeDeleted, sort: validSort(sort, searchedText), dir }),
     [searchedText, scope, selected, everything, includeDeleted, sort, dir]
@@ -257,13 +257,14 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
   const details = Math.max(280, Math.min(detailsMax, detailsWidth))
 
   const chips = useMemo(() => selectedNodes(categories, selected), [categories, selected])
+  const tree = useMemo(() => withReleases(categories), [categories])
   const clearCategories = () => setSelected(new Set())
 
   return (
     <div className="browser" style={{ '--side': `${side}px`, '--details': `${details}px` } as React.CSSProperties}>
       <nav className="side" aria-label={t('categories')}>
         <h2 className="side-title">{t('categories')}</h2>
-        <CategoryTree nodes={categories} selected={selected} onChange={setSelected} />
+        <CategoryTree nodes={tree} selected={selected} onChange={setSelected} />
         <div className="side-foot">
           <label><input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} /> {t('showDeleted')}</label>
           <p className="quiet">

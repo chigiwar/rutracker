@@ -5,10 +5,10 @@ describe('buildTree', () => {
   it('splits on the first two separators only', () => {
     const [sport] = buildTree([{ id: 1, name: 'Спорт - 🏒 Хоккей - СССР - Канада', count: 5 }])
     expect(sport).toEqual({
-      key: 'Спорт', name: 'Спорт', forumIds: [1], count: 5,
+      key: 'Спорт', name: 'Спорт', forumIds: [1], filledIds: [1], count: 5,
       children: [{
-        key: 'Спорт - 🏒 Хоккей', name: '🏒 Хоккей', forumIds: [1], count: 5,
-        children: [{ key: 'Спорт - 🏒 Хоккей - СССР - Канада', name: 'СССР - Канада', forumIds: [1], count: 5, children: [] }]
+        key: 'Спорт - 🏒 Хоккей', name: '🏒 Хоккей', forumIds: [1], filledIds: [1], count: 5,
+        children: [{ key: 'Спорт - 🏒 Хоккей - СССР - Канада', name: 'СССР - Канада', forumIds: [1], filledIds: [1], count: 5, children: [] }]
       }]
     })
   })
@@ -28,7 +28,7 @@ describe('buildTree', () => {
   })
   it('keeps a name without separators and merges forums with the same name', () => {
     expect(buildTree([{ id: 1, name: 'Разное', count: 1 }, { id: 2, name: 'Разное', count: 2 }])).toEqual([
-      { key: 'Разное', name: 'Разное', forumIds: [1, 2], count: 3, children: [] }
+      { key: 'Разное', name: 'Разное', forumIds: [1, 2], filledIds: [1, 2], count: 3, children: [] }
     ])
   })
   it('gives equal names under different parents different keys', () => {

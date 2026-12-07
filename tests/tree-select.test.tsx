@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildTree } from '../src/core/categories.ts'
-import { carrySelection, checkState, filterTree, selectedNodes, toggleNode } from '../src/renderer/tree.ts'
+import { carrySelection, checkState, coversAll, filterTree, selectedNodes, toggleNode, withReleases } from '../src/renderer/tree.ts'
 import type { CategoryNode } from '../src/shared/types.ts'
 
 const forums = [
@@ -42,6 +42,41 @@ describe('selection', () => {
     const grown = buildTree([...forums, { id: 5, name: 'Кино - Сериалы', count: 1 }])
     expect([...carrySelection(tree, grown, new Set([1, 2, 3]))].sort()).toEqual([1, 2, 3, 5])
     expect([...carrySelection(tree, grown, new Set([1]))]).toEqual([1])
+  })
+})
+
+describe('forums without releases', () => {
+  // As with deleted releases hidden: Ёлки and everything in Архив have only deleted ones.
+  const hidden = [...forums, { id: 5, name: 'Архив - Старое', count: 1 }].map((f) => ({ ...f, count: f.id === 2 || f.id === 5 ? 0 : 1 }))
+  const full = buildTree(hidden)
+  const shown = withReleases(full)
+  const chips = (...ids: number[]) => selectedNodes(full, new Set(ids)).map((n) => n.name)
+
+  it('are not in the tree, nor are parents left empty', () => {
+    expect(shape(shown)).toEqual({ Кино: { 'HD Video': {}, Наше: { Драма: {} } }, Музыка: { Шансон: {} } })
+  })
+
+  it('do not keep a category from being selected as a whole', () => {
+    expect(checkState(find('Кино', shown), new Set([1, 3]))).toBe('true')
+    expect(chips(1, 3)).toEqual(['Кино'])
+    expect([...toggleNode(find('Кино', shown), new Set())].sort()).toEqual([1, 2, 3])
+    expect([...toggleNode(find('Кино', shown), new Set([1, 2, 3]))]).toEqual([])
+  })
+
+  it('keep their chips when selected, so they can be removed', () => {
+    expect(chips(2)).toEqual(['Ёлки'])
+    expect(chips(2, 4, 5)).toEqual(['Архив', 'Ёлки', 'Музыка'])
+    for (const node of selectedNodes(full, new Set([2]))) expect([...toggleNode(node, new Set([2]))]).toEqual([])
+  })
+
+  it('do not count when everything is selected', () => {
+    expect(coversAll(full, new Set([1, 3, 4]))).toBe(true)
+    expect(coversAll(full, new Set([2, 3, 4, 5]))).toBe(false) // as many as there are roots and more, but not all
+    expect(coversAll(full, new Set([2]))).toBe(false)
+  })
+
+  it('join a wholly selected category when they get releases', () => {
+    expect([...carrySelection(full, tree, new Set([1, 3]))].sort()).toEqual([1, 2, 3])
   })
 })
 

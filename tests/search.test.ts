@@ -312,7 +312,7 @@ describe('details, categories and info', () => {
   it('counts releases per category', () => {
     add({ id: 1, forumId: 1 }, { id: 2, forumId: 1, deleted: true }, { id: 3, forumId: 2, deleted: true })
     expect(searcher.categories(false)).toMatchObject([
-      { name: 'Cat', count: 1, forumIds: [1, 2], children: [{ name: 'Forum 1', count: 1 }, { name: 'Forum 2', count: 0 }] }
+      { name: 'Cat', count: 1, forumIds: [1, 2], filledIds: [1], children: [{ name: 'Forum 1', count: 1 }, { name: 'Forum 2', count: 0 }] }
     ])
     expect(searcher.categories(true)).toMatchObject([{ count: 3, children: [{ count: 2 }, { count: 1 }] }])
   })

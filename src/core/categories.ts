@@ -9,7 +9,7 @@ function splitName(name: string): string[] {
   return forum.length ? [category, subcategory, forum.join(SEPARATOR)] : [category, subcategory]
 }
 
-/** A node's forums and count include those of its children. Its key is its full name. */
+/** A node's forums, `filledIds` (forums with releases) and count include those of its children. Its key is its full name. */
 export function buildTree(forums: { id: number; name: string; count: number }[]): CategoryNode[] {
   const roots: CategoryNode[] = []
   const byKey = new Map<string, CategoryNode>()
@@ -20,11 +20,12 @@ export function buildTree(forums: { id: number; name: string; count: number }[])
       key = siblings === roots ? name : key + SEPARATOR + name
       let node = byKey.get(key)
       if (!node) {
-        node = { key, name, forumIds: [], count: 0, children: [] }
+        node = { key, name, forumIds: [], filledIds: [], count: 0, children: [] }
         byKey.set(key, node)
         siblings.push(node)
       }
       node.forumIds.push(forum.id)
+      if (forum.count > 0) node.filledIds.push(forum.id)
       node.count += forum.count
       siblings = node.children
     }

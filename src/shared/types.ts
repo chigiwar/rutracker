@@ -7,7 +7,9 @@ export type SearchParams = { text: string; scope: Scope; forumIds: number[]; inc
 export type ReleaseRow = { id: number; title: string; unixts: number; size: number; forumId: number; deleted: boolean }
 export type SearchResult = { total: number; rows: ReleaseRow[] }
 export type ReleaseDetails = ReleaseRow & { content: string; files: FileNode[]; forumName: string; magnet: string }
-export type CategoryNode = { key: string; name: string; forumIds: number[]; count: number; children: CategoryNode[] }
+export type CategoryNode = { key: string; name: string; forumIds: number[]
+  /** Those of `forumIds` that have releases, deleted ones included only if asked for. */
+  filledIds: number[]; count: number; children: CategoryNode[] }
 export type ImportStats = { processed: number; added: number; updated: number; unchanged: number; failed: number }
 export type ImportProgress = ImportStats & { bytesRead: number; bytesTotal: number }
 export type ImportError = 'older-dump' | 'bad-archive' | 'not-a-dump' | 'disk-full' | 'unknown'

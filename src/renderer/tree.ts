@@ -4,10 +4,19 @@ import type { CategoryNode } from '../shared/types.ts'
 export type Selection = ReadonlySet<number>
 export type CheckState = 'true' | 'false' | 'mixed'
 
+/** Forums without releases are not in the tree, so they count only where there are no others. */
 export function checkState(node: CategoryNode, selected: Selection): CheckState {
-  const count = node.forumIds.reduce((n, id) => n + (selected.has(id) ? 1 : 0), 0)
-  return count === 0 ? 'false' : count === node.forumIds.length ? 'true' : 'mixed'
+  const has = (id: number) => selected.has(id)
+  if (!node.forumIds.some(has)) return 'false'
+  return (node.filledIds.length > 0 ? node.filledIds : node.forumIds).every(has) ? 'true' : 'mixed'
 }
+
+/** Whether the selection has every forum with releases, which is the same as no filter. */
+export const coversAll = (nodes: CategoryNode[], selected: Selection) => nodes.every((n) => n.filledIds.every((id) => selected.has(id)))
+
+/** The tree to show. Chips need the full one: a selected forum can lose its releases when deleted ones are hidden. */
+export const withReleases = (nodes: CategoryNode[]): CategoryNode[] =>
+  nodes.filter((n) => n.count > 0).map((n) => ({ ...n, children: withReleases(n.children) }))
 
 /** Clears a fully selected node, otherwise selects all of it. */
 export function toggleNode(node: CategoryNode, selected: Selection): Selection {
