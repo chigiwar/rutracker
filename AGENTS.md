@@ -3,8 +3,16 @@
 Desktop app for browsing and searching a local RuTracker dump.
 Stack: Electron, React, TypeScript, SQLite (FTS5).
 
-Status: design approved, no application code yet. Add build, run and test commands here
-once they exist.
+Status: application shell only (Electron + React + TypeScript via electron-vite).
+
+## Commands
+- `npm install` (install scripts are blocked; if the Electron binary is missing run
+  `node node_modules/electron/install.js`)
+- `npm run dev`: start the app with hot reload
+- `npm run build`: build main, preload and renderer into `out/`
+- `npm run typecheck`: main, preload, renderer, core and tests
+- `npm test` (or `npx vitest run`): unit tests
+- `npm run dist`: build, then package with electron-builder (config comes later)
 
 Design: `docs/superpowers/specs/2026-12-07-rutracker-browser-design.md`. Read it first.
 

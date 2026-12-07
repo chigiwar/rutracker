@@ -1,0 +1,15 @@
+export type FileNode = { name: string; size: number; children?: FileNode[] }
+export type ParsedRelease = { id: number; title: string; unixts: number; size: number; hash: string
+  trackerId: number; forumId: number; forumName: string; deleted: boolean; content: string; files: FileNode[] }
+export type Scope = 'title' | 'content' | 'both'
+export type SearchParams = { text: string; scope: Scope; forumIds: number[]; includeDeleted: boolean
+  sort: 'date' | 'size' | 'name' | 'relevance'; dir: 'asc' | 'desc'; offset: number; limit: number }
+export type ReleaseRow = { id: number; title: string; unixts: number; size: number; forumId: number; deleted: boolean }
+export type SearchResult = { total: number; rows: ReleaseRow[] }
+export type ReleaseDetails = ReleaseRow & { content: string; files: FileNode[]; forumName: string; magnet: string }
+export type CategoryNode = { key: string; name: string; forumIds: number[]; count: number; children: CategoryNode[] }
+export type ImportStats = { processed: number; added: number; updated: number; unchanged: number; failed: number }
+export type ImportProgress = ImportStats & { bytesRead: number; bytesTotal: number }
+export type ImportError = 'older-dump' | 'bad-archive' | 'not-a-dump' | 'disk-full' | 'unknown'
+export type ImportOutcome = { status: 'done' | 'cancelled'; stats: ImportStats } | { status: 'error'; code: ImportError; detail: string }
+export type DbInfo = { releases: number; dumpDate: string | null; updatedAt: number | null }
