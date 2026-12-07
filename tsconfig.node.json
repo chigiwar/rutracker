@@ -21,6 +21,6 @@
     "src/preload/**/*",
     "src/core/**/*",
     "src/shared/**/*",
-    "tests/**/*"
+    "tests/**/*.ts"
   ]
 }

@@ -1,0 +1,198 @@
+import { isSuperseded } from '../shared/api.ts'
+import type { FileNode, ReleaseRow, SearchParams, SearchResult } from '../shared/types.ts'
+
+export type Query = Omit<SearchParams, 'offset' | 'limit'>
+export type Sort = Query['sort']
+
+export const PAGE = 100
+
+export const defaultDir = (sort: Sort): Query['dir'] => (sort === 'name' ? 'asc' : 'desc')
+/** Without text there is nothing to be relevant to. */
+export const validSort = (sort: Sort, text: string): Sort => (sort === 'relevance' && !text.trim() ? 'date' : sort)
+
+export type ResultsSnapshot = {
+  /** Changes when the rows of another query arrive, not on a refresh. */
+  queryId: number
+  /** False until the first response. */
+  loaded: boolean
+  status: 'loading' | 'ready' | 'error'
+  total: number
+  /** Undefined while its page is not loaded. */
+  row(index: number): ReleaseRow | undefined
+  /** Among the loaded rows; -1 if absent. */
+  indexOf(id: number): number
+}
+
+/**
+ * Pages of the current query. Rows of the previous one stay until the first page of the new one
+ * arrives. One page is requested at a time, because the API drops waiting requests for newer ones.
+ */
+export class Results {
+  private search: (p: SearchParams) => Promise<SearchResult>
+  private listeners = new Set<() => void>()
+  private query: Query | undefined
+  /** Grows with every new query and refresh. Responses to older ones are ignored. */
+  private generation = 0
+  private requested = 0
+  private shown = { queryId: 0, generation: 0, total: 0, pages: new Map<number, ReleaseRow[]>() }
+  private status: ResultsSnapshot['status'] = 'loading'
+  private busy = false
+  private visible = [0, 0]
+  private current = this.makeSnapshot()
+
+  constructor(search: (p: SearchParams) => Promise<SearchResult>) {
+    this.search = search
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+  snapshot = () => this.current
+
+  setQuery(query: Query): void {
+    this.query = query
+    this.requested++
+    this.visible = [0, 0]
+    this.restart()
+  }
+
+  /** Asks for the same query again, after the database has changed. */
+  refresh(): void {
+    if (this.query) this.restart()
+  }
+
+  retry(): void {
+    if (this.status !== 'error') return
+    this.status = this.shown.generation === this.generation ? 'ready' : 'loading'
+    this.publish()
+    this.loadNext()
+  }
+
+  /** Tells which rows are on screen, so that their pages get loaded. */
+  show(first: number, last: number): void {
+    this.visible = [first, last]
+    this.loadNext()
+  }
+
+  private restart(): void {
+    this.generation++
+    this.busy = false
+    this.status = 'loading'
+    this.publish()
+    this.loadNext()
+  }
+
+  private nextPage(): number | undefined {
+    if (this.shown.generation !== this.generation) return 0
+    const last = Math.min(this.visible[1], this.shown.total - 1)
+    for (let page = Math.floor(this.visible[0] / PAGE); page * PAGE <= last; page++) {
+      if (!this.shown.pages.has(page)) return page
+    }
+    return undefined
+  }
+
+  private loadNext(): void {
+    if (!this.query || this.busy || this.status === 'error') return
+    const page = this.nextPage()
+    if (page !== undefined) void this.load(this.query, page, this.generation)
+  }
+
+  private async load(query: Query, page: number, generation: number): Promise<void> {
+    this.busy = true
+    try {
+      const { total, rows } = await this.search({ ...query, offset: page * PAGE, limit: PAGE })
+      if (generation !== this.generation) return
+      if (this.shown.generation !== generation) this.shown = { queryId: this.requested, generation, total, pages: new Map() }
+      this.shown.pages.set(page, rows)
+      this.status = 'ready'
+    } catch (e) {
+      if (generation !== this.generation) return
+      if (!isSuperseded(e)) this.status = 'error'
+    }
+    this.busy = false
+    this.publish()
+    this.loadNext()
+  }
+
+  private makeSnapshot(): ResultsSnapshot {
+    const { queryId, generation, total, pages } = this.shown
+    return {
+      queryId, total, status: this.status, loaded: generation > 0,
+      row: (index) => pages.get(Math.floor(index / PAGE))?.[index % PAGE],
+      indexOf(id) {
+        for (const [page, rows] of pages) {
+          const i = rows.findIndex((r) => r.id === id)
+          if (i >= 0) return page * PAGE + i
+        }
+        return -1
+      }
+    }
+  }
+
+  private publish(): void {
+    this.current = this.makeSnapshot()
+    for (const listener of this.listeners) listener()
+  }
+}
+
+/**
+ * Titles look like `Название / Original (Режиссёр) [2005, жанр, HDTVRip]` or `(Жанр) Artist - Album - 2005, FLAC`.
+ * The name goes on the first line of a row, everything else on the second one.
+ */
+export function splitTitle(title: string): { name: string; rest: string } {
+  let start = 0
+  for (let i = 0; i < 3 && (title[start] === '(' || title[start] === '['); i++) {
+    const end = title.indexOf(title[start] === '(' ? ')' : ']', start)
+    if (end < 0) break
+    start = end + 1
+    while (title[start] === ' ') start++
+  }
+  const before = title.slice(0, start).trim()
+  const body = title.slice(start)
+  // A bracket next to a dash belongs to the name: `Artist - (2001) Album`, `Artist (Имя) - Album`.
+  const cut = /\s\/|\/\s|\s\[|(?<![-–—])\s\((?![^()]*\)\s[-–—]\s(?!(?:19|20)\d\d\b))|\s[-–—]\s(?=(?:19|20)\d\d\b)/.exec(body)
+  const name = (cut ? body.slice(0, cut.index) : body).trim()
+  if (!name) return { name: title, rest: '' }
+  const after = cut ? body.slice(cut.index).replace(/^\s?[/–—-]/, '').trim() : ''
+  return { name, rest: [before, after].filter(Boolean).join(' ') }
+}
+
+export type FileRow = { node: FileNode; depth: number }
+
+/** The rows of a file tree. Not recursive: directories can be nested very deeply. */
+export function flattenFiles(files: FileNode[], isOpen: (dir: FileNode) => boolean): FileRow[] {
+  const rows: FileRow[] = []
+  const stack = files.map((node) => ({ node, depth: 0 })).reverse()
+  for (let row = stack.pop(); row; row = stack.pop()) {
+    rows.push(row)
+    const { children } = row.node
+    if (!children || !isOpen(row.node)) continue
+    for (let i = children.length - 1; i >= 0; i--) stack.push({ node: children[i], depth: row.depth + 1 })
+  }
+  return rows
+}
+
+export type Sample = { at: number; bytes: number }
+const MIN_SPAN_MS = 5000
+
+/** Seconds left at the speed of the samples, or null if they do not tell. */
+export function timeLeft(samples: Sample[], bytesTotal: number): number | null {
+  const first = samples[0]
+  const last = samples.at(-1)
+  if (!first || !last || last.at - first.at < MIN_SPAN_MS || last.bytes <= first.bytes) return null
+  return ((bytesTotal - last.bytes) * (last.at - first.at)) / (last.bytes - first.bytes) / 1000
+}
+
+/** Remembered choices. Anything unreadable counts as absent. */
+export const prefs = {
+  get<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+    const value = localStorage.getItem(key) as T | null
+    return value !== null && allowed.includes(value) ? value : fallback
+  },
+  getNumber(key: string, fallback: number): number {
+    const value = Number(localStorage.getItem(key) ?? NaN)
+    return Number.isFinite(value) ? value : fallback
+  },
+  set: (key: string, value: string | number) => localStorage.setItem(key, String(value))
+}

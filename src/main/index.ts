@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { BrowserWindow, app } from 'electron'
+import { BrowserWindow, app, nativeTheme } from 'electron'
 import { registerIpc } from './ipc.ts'
+import { setMenu } from './menu.ts'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -9,8 +10,11 @@ function createWindow(): void {
     width: 1280,
     height: 800,
     minWidth: 900,
-    minHeight: 560,
+    minHeight: 600,
     show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1f1e' : '#ffffff',
+    autoHideMenuBar: true,
+    ...(process.platform === 'darwin' && { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 19 } }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -55,6 +59,7 @@ function start(): void {
       void stopped.then(() => app.quit())
     })
 
+    setMenu()
     createWindow()
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
