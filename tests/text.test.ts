@@ -18,6 +18,10 @@ describe('stemText', () => {
     expect(stemWord('movies2')).toBe('movies2')
     expect(stemWord('фильмыfilms')).toBe('фильмыfilms')
   })
+  it('matches decomposed й and ё with precomposed', () => {
+    expect(tokenize('Кои\u0306 Е\u0308лка')).toEqual(['кой', 'елка'])
+    expect(stemText('ёлка')).toBe(stemText('е\u0308лка'))
+  })
   it('handles empty input', () => {
     expect(stemText('')).toBe('')
     expect(tokenize('  ,. ')).toEqual([])
@@ -44,6 +48,11 @@ describe('stripBbcode', () => {
   })
   it('drops https URLs up to whitespace or bracket', () => {
     expect(tokenize(stripBbcode('see https://a.b/c?d=1 now http://x[b]z[/b]'))).toEqual(['see', 'now', 'z'])
+  })
+  it('keeps bracketed text starting with a tag-like word', () => {
+    expect(tokenize(stripBbcode('[Left 4 Dead] [I Love You] [Code Geass] [Video 2005]'))).toEqual([
+      'left', '4', 'dead', 'i', 'love', 'you', 'code', 'geass', 'video', '2005'
+    ])
   })
   it('handles unterminated tags', () => {
     expect(tokenize(stripBbcode('a [b b'))).toEqual(['a', 'b', 'b'])

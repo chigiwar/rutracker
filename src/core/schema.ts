@@ -29,11 +29,11 @@ export function openDb(path: string, mode: 'rw' | 'ro'): DatabaseSync {
   const db = new DatabaseSync(path, { readOnly: mode === 'ro' })
   try {
     db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
-    if (mode === 'rw') db.exec('PRAGMA journal_mode = WAL')
     const version = userVersion(db)
     if (version > SCHEMA_VERSION) {
       throw new Error(`Database schema version ${version} is newer than supported version ${SCHEMA_VERSION}; update the app`)
     }
+    if (mode === 'rw') db.exec('PRAGMA journal_mode = WAL')
     if (version === 0) {
       if (mode === 'ro') throw new Error(`Database ${path} is not initialized`)
       db.exec('BEGIN IMMEDIATE')
@@ -45,7 +45,11 @@ export function openDb(path: string, mode: 'rw' | 'ro'): DatabaseSync {
         }
         db.exec('COMMIT')
       } catch (e) {
-        db.exec('ROLLBACK')
+        try {
+          db.exec('ROLLBACK')
+        } catch {
+          // keep the original error
+        }
         throw e
       }
     }

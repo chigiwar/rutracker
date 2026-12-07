@@ -25,7 +25,7 @@ function tagLengthAt(s: string, i: number): number {
   if (!KNOWN_TAGS.has(s.slice(nameStart, p).toLowerCase())) return 0
   const limit = Math.min(s.length, i + MAX_TAG_LENGTH)
   const c = s.charCodeAt(p)
-  if (c !== 93 && c !== 61 && c !== 32) return 0 // ']', '=', ' '
+  if (c !== 93 && c !== 61) return 0 // only ']' or '=' may follow the name, so [Left 4 Dead] stays text
   // Attributes run to the next ']'; a '[' first means this was not a tag.
   for (; p < limit; p++) {
     const ch = s.charCodeAt(p)
@@ -87,7 +87,7 @@ const WORD = /[\p{L}\p{N}]+/gu
 /** Lowercased words with ё folded to е. */
 export function tokenize(s: string): string[] {
   const out: string[] = []
-  const folded = s.toLowerCase().replaceAll('ё', 'е')
+  const folded = s.normalize('NFC').toLowerCase().replaceAll('ё', 'е')
   WORD.lastIndex = 0
   let m: RegExpExecArray | null
   while ((m = WORD.exec(folded)) !== null) out.push(m[0])
@@ -118,7 +118,7 @@ export function stemText(s: string): string {
 
 /** Sort key for name order: first 24 characters, lowercase, ё folded, leading symbols removed. */
 export function nameKey(title: string): string {
-  let key = title.toLowerCase().replaceAll('ё', 'е').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 24)
+  let key = title.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 24)
   const last = key.charCodeAt(key.length - 1)
   if (last >= 0xd800 && last <= 0xdbff) key = key.slice(0, -1) // do not split a surrogate pair
   return key
