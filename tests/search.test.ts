@@ -62,6 +62,11 @@ describe('buildMatch', () => {
     ['„новые фильмы“ 2020', '"нов фильм" AND ("2020" OR "2020"*)'],
     ['фильмы "', '"фильм"'],
     ['фильмы»', '"фильм"'],
+    ['с', '"с"'],
+    ['C++', '"c"'],
+    ['год из', '"год" AND "из"'],
+    ['годы', '("год" OR "годы"*)'],
+    ['год', '("год" OR "год"*)'],
     ['a AND b* ', '"a" AND "and" AND "b"']
   ])('%j', (text, match) => {
     expect(buildMatch(text, 'both')).toBe(match)
@@ -104,6 +109,12 @@ describe('text search', () => {
     expect(found('перезаг ')).toEqual([])
     expect(found('перезаг матрица')).toEqual([])
     expect(found('"перезаг"')).toEqual([])
+  })
+  it('needs three characters for a prefix', () => {
+    add({ id: 1, title: 'Матрица' }, { id: 2, title: 'ма' })
+    expect(found('м')).toEqual([])
+    expect(found('ма')).toEqual([2])
+    expect(found('мат')).toEqual([1])
   })
 })
 
@@ -242,6 +253,36 @@ describe('paging', () => {
     add({ id: 2, title: 'слово' })
     expect([ids(), ids({ text: 'слово' }), searcher.info().releases]).toEqual([[2, 1], [2, 1], 2])
     expect([search().total, search({ text: 'слово' }).total]).toEqual([2, 2])
+  })
+  it.each(['date', 'relevance'] as const)('keeps text results for later pages while another connection writes: %s', (sort) => {
+    add(...[1, 2, 3, 4].map((id) => ({ id, title: 'слово' })))
+    const page = (offset: number) => {
+      const { total, rows } = search({ text: 'слово', sort, offset, limit: 2 })
+      return { total, ids: rows.map((r) => r.id) }
+    }
+    expect(page(0)).toEqual({ total: 4, ids: [4, 3] })
+    add({ id: 5, title: 'слово' })
+    searcher.info()
+    searcher.categories(false)
+    searcher.details(1)
+    expect(page(2)).toEqual({ total: 4, ids: [2, 1] })
+    expect(page(0)).toEqual({ total: 5, ids: [5, 4] })
+    expect(page(2)).toEqual({ total: 5, ids: [3, 2] })
+  })
+  it('keeps the total for later pages without text, but reads live rows', () => {
+    add(...[1, 2, 3, 4].map((id) => ({ id })))
+    expect(search({ limit: 2 }).total).toBe(4)
+    add({ id: 5 })
+    expect(searcher.info().releases).toBe(5)
+    expect(search({ offset: 2, limit: 2 })).toMatchObject({ total: 4, rows: [{ id: 3 }, { id: 2 }] })
+    expect(search({ limit: 2 })).toMatchObject({ total: 5, rows: [{ id: 5 }, { id: 4 }] })
+  })
+  it('runs a different query afresh at any offset', () => {
+    add({ id: 1, title: 'слово' }, { id: 2, title: 'слово' })
+    search({ text: 'слово' })
+    add({ id: 3, title: 'слово' })
+    expect(search({ text: 'слово', dir: 'asc', offset: 1 })).toMatchObject({ total: 3, rows: [{ id: 2 }, { id: 3 }] })
+    expect(search({ text: 'слово', dir: 'asc' }).total).toBe(3)
   })
   it('never keeps a snapshot open between calls', () => {
     add({ id: 1, title: 'слово' }, { id: 2, title: 'слово' })

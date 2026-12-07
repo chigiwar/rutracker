@@ -10,6 +10,9 @@ const CACHE_KB = 65_536
 // walking the sort index finds a page sooner.
 const SORT_LIMIT = 50_000
 
+// Shorter prefixes match most releases and take seconds on the full database.
+const MIN_PREFIX = 3
+
 // A quoted phrase, or the text up to the next one. A phrase without a closing quote runs to the end.
 const SEGMENT = /"([^"]*)"?|«([^»]*)»?|“([^”]*)”?|„([^“”]*)[“”]?|[^"«“„]+/g
 const ENDS_WORD = /[\s"«»“”„]$/
@@ -38,9 +41,10 @@ export function buildMatch(text: string, scope: Scope): string | null {
       continue
     }
     const loose = stems.map((stem) => quote([stem]))
+    const last = words.at(-1)!
     const atEnd = m.index + m[0].length === text.length
     // The last word may still be being typed.
-    if (atEnd && !ENDS_WORD.test(text)) loose.push(`(${loose.pop()} OR ${quote([words.at(-1)!])}*)`)
+    if (atEnd && !ENDS_WORD.test(text) && [...last].length >= MIN_PREFIX) loose.push(`(${loose.pop()} OR ${quote([last])}*)`)
     parts.push(...loose)
   }
   if (parts.length === 0) return null
@@ -84,7 +88,8 @@ export class Searcher {
   }
 
   search(p: SearchParams): SearchResult {
-    this.dropStale()
+    // Later pages keep the results of the first one, so a running import does not shift or repeat them.
+    if (p.offset === 0) this.dropStale()
     const match = buildMatch(p.text, p.scope)
     return match === null ? this.browse(p) : this.searchText(match, p)
   }
@@ -111,12 +116,11 @@ export class Searcher {
   }
 
   info(): DbInfo {
-    this.dropStale()
     const rows = this.db.prepare("SELECT key, value FROM meta WHERE key IN ('dump_date', 'updated_at')").all() as { key: string; value: string }[]
     const meta = new Map(rows.map((r) => [r.key, r.value]))
     const updatedAt = meta.get('updated_at')
     return {
-      releases: this.total({ forumIds: [], includeDeleted: true }),
+      releases: this.count({ forumIds: [], includeDeleted: true }),
       dumpDate: meta.get('dump_date') ?? null,
       updatedAt: updatedAt === undefined ? null : Number(updatedAt)
     }
@@ -131,12 +135,16 @@ export class Searcher {
     this.totals.clear()
   }
 
-  private total(filter: Filter): number {
+  private count(filter: Filter): number {
     const { sql, args } = filterSql(filter)
-    const key = JSON.stringify([sql, args])
+    return (this.db.prepare(`SELECT count(*) AS n FROM release r WHERE true ${sql}`).get(...args) as { n: number }).n
+  }
+
+  private total({ forumIds, includeDeleted }: Filter): number {
+    const key = JSON.stringify([forumIds, includeDeleted])
     let total = this.totals.get(key)
     if (total === undefined) {
-      total = (this.db.prepare(`SELECT count(*) AS n FROM release r WHERE true ${sql}`).get(...args) as { n: number }).n
+      total = this.count({ forumIds, includeDeleted })
       this.totals.set(key, total)
     }
     return total
