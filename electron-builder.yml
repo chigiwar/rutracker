@@ -1,0 +1,38 @@
+appId: app.rutracker-browser.desktop
+productName: RuTracker Browser
+directories:
+  output: release
+publish: null
+
+# The renderer is bundled, so only out/ and the packages that main-process code loads are needed.
+files:
+  - out/**
+  - package.json
+  # metadata.ts replaces these two with stubs.
+  - '!node_modules/{webrtc-polyfill,node-datachannel,utp-native}/**'
+  # Optional native helpers; their users fall back to JavaScript or do without.
+  - '!node_modules/{fs-native-extensions,bufferutil,utf-8-validate}/**'
+  # Browser builds, and prebuilt binaries for other systems.
+  - '!node_modules/webtorrent/dist/**'
+  - '!node_modules/node-liblzma/{src,scripts}/**'
+  - '!node_modules/node-liblzma/prebuilds/!(darwin-arm64)/**'
+  - '!**/*.{map,d.ts,d.mts,d.cts,md}'
+asarUnpack:
+  - '**/*.node'
+electronLanguages: [ru, en]
+
+# npm blocks install scripts here, and the native module comes prebuilt.
+npmRebuild: false
+
+# No certificate. `identity: null` keeps electron-builder away from the keychain; the hook gives the
+# app the ad-hoc signature without which macOS does not start it on arm64.
+afterPack: scripts/adhoc-sign.mjs
+mac:
+  category: public.app-category.utilities
+  icon: build/icon.png
+  identity: null
+  target:
+    - target: dir
+      arch: arm64
+    - target: dmg
+      arch: arm64

@@ -3,7 +3,8 @@
 Desktop app for browsing and searching a local RuTracker dump.
 Stack: Electron, React, TypeScript, SQLite (FTS5).
 
-Status: application shell only (Electron + React + TypeScript via electron-vite).
+Status: working app. Import, update, search, details, magnet links, `.torrent` from peers and a macOS
+arm64 package are done. The package was run on macOS only; Windows and Linux are untested.
 
 ## Commands
 - `npm install` (install scripts are blocked; if the Electron binary is missing run
@@ -13,7 +14,11 @@ Status: application shell only (Electron + React + TypeScript via electron-vite)
 - `npm run typecheck`: main, preload, renderer, core and tests
 - `npm test` (or `npx vitest run`): unit tests
 - `npm run import -- <dump.xml.xz> <db> [--limit N]`: import without the app, with statistics
-- `npm run dist`: build, then package with electron-builder (config comes later)
+- `npm run dist`: build, then package a macOS arm64 app and dmg into `release/` (`electron-builder.yml`).
+  There is no certificate: `scripts/adhoc-sign.mjs` gives the app an ad-hoc signature
+
+Only packages that main-process code loads at run time belong in `dependencies`: these get packaged.
+To try the app without touching the real database, start it with `--user-data-dir=<absolute path>`.
 
 Node runs `scripts/` and the import worker straight from source in tests, so `src/core` files they
 load import each other with the `.ts` extension and use only erasable TypeScript syntax.
