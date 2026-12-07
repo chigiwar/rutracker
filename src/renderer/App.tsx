@@ -5,11 +5,11 @@ import { Details } from './components/Details.tsx'
 import { DropTarget, FirstRun, ImportBar, OlderDumpDialog } from './components/ImportDialog.tsx'
 import { ResultList } from './components/ResultList.tsx'
 import { FilterBar, SearchBar } from './components/SearchBar.tsx'
-import { type LanguageChoice, Settings } from './components/Settings.tsx'
+import { Settings } from './components/Settings.tsx'
 import { Splitter } from './components/Splitter.tsx'
 import type { ListHandle } from './components/VirtualList.tsx'
-import { createI18n, I18nContext, systemLanguage, useI18n } from './i18n.ts'
-import { defaultDir, prefs, type Query, Results, type Sort, validSort } from './state.ts'
+import { createI18n, I18nContext, languageChoice, resolveLanguage, useI18n } from './i18n.ts'
+import { defaultDir, isFindKey, prefs, type Query, Results, type Sort, validSort } from './state.ts'
 import { carrySelection, type Selection, selectedNodes, toggleNode } from './tree.ts'
 import { type Importer, useImport } from './useImport.ts'
 import { useTorrents } from './useTorrents.ts'
@@ -22,8 +22,8 @@ const POLL_MS = 20_000
 const MIN_LIST = 320
 
 export function App() {
-  const [language, setLanguage] = useState<LanguageChoice>(() => prefs.get('language', ['system', 'ru', 'en'], 'system'))
-  const lang = language === 'system' ? systemLanguage(navigator.languages) : language
+  const [language, setLanguage] = useState(languageChoice)
+  const lang = resolveLanguage(language)
   const i18n = useMemo(() => createI18n(lang), [lang])
   useEffect(() => {
     document.documentElement.lang = lang
@@ -44,7 +44,12 @@ export function App() {
     )
   }, [revision])
 
-  const importer = useImport(reload)
+  /** Number of imports that have ended. */
+  const [imports, setImports] = useState(0)
+  const importer = useImport(() => {
+    setImports((n) => n + 1)
+    reload()
+  })
   const importing = importer.state.phase === 'running'
   const isEmpty = !info || info.releases === 0
   useEffect(() => {
@@ -80,7 +85,7 @@ export function App() {
           <FirstRun importer={importer} />
         </>
       ) : (
-        <Browser info={info} revision={revision} importer={importer} notify={notify}>{settings}</Browser>
+        <Browser info={info} revision={revision} imports={imports} importer={importer} notify={notify}>{settings}</Browser>
       )}
       <OlderDumpDialog importer={importer} />
       <DropTarget onFile={(path) => (importing ? notify(i18n.t('errorBusy')) : void importer.start(path))} />
@@ -106,9 +111,9 @@ function useWindowWidth() {
   return useSyncExternalStore(subscribe, () => window.innerWidth)
 }
 
-type BrowserProps = { info: DbInfo; revision: number; importer: Importer; notify(text: string): void; children: React.ReactNode }
+type BrowserProps = { info: DbInfo; revision: number; imports: number; importer: Importer; notify(text: string): void; children: React.ReactNode }
 
-function Browser({ info, revision, importer, notify, children }: BrowserProps) {
+function Browser({ info, revision, imports, importer, notify, children }: BrowserProps) {
   const i18n = useI18n()
   const { t } = i18n
 
@@ -182,7 +187,7 @@ function Browser({ info, revision, importer, notify, children }: BrowserProps) {
   useEffect(() => {
     if (refreshed.current === revision) return
     refreshed.current = revision
-    if (!importing || (info.dumpDate === null && selectedId === null)) results.refresh()
+    if (!importing || (info.updatedAt === null && selectedId === null)) results.refresh()
   }, [revision])
 
   const [cursor, setCursor] = useState(-1)
@@ -221,7 +226,7 @@ function Browser({ info, revision, importer, notify, children }: BrowserProps) {
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = (e) => {
     if (document.querySelector('dialog[open], :popover-open')) return
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === 'KeyF') {
+    if (isFindKey(e)) {
       e.preventDefault()
       searchField.current?.select()
     } else if (e.key === 'Escape') {
@@ -261,7 +266,9 @@ function Browser({ info, revision, importer, notify, children }: BrowserProps) {
         <CategoryTree nodes={categories} selected={selected} onChange={setSelected} />
         <div className="side-foot">
           <label><input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} /> {t('showDeleted')}</label>
-          <p className="quiet">{info.dumpDate ? t('dumpDate', { date: i18n.day(info.dumpDate) }) : t('noDumpDate')}</p>
+          <p className="quiet">
+            {info.updatedAt === null ? t('importUnfinished') : info.dumpDate ? t('dumpDate', { date: i18n.day(info.dumpDate) }) : t('updatedAt', { date: i18n.longDate(info.updatedAt / 1000) })}
+          </p>
           <button type="button" disabled={importing} onClick={importer.choose}>{t('updateDatabase')}</button>
         </div>
       </nav>
@@ -281,7 +288,7 @@ function Browser({ info, revision, importer, notify, children }: BrowserProps) {
             onSearchBoth={() => setScope('both')} onAllCategories={clearCategories}
           />
           <Splitter className="at-details" label={t('resizeDetails')} side={-1} value={details} min={280} max={detailsMax} onChange={setDetailsWidth} />
-          <Details id={selectedId} torrents={torrents} notify={notify} />
+          <Details id={selectedId} version={imports} torrents={torrents} notify={notify} />
         </div>
       </main>
       <ImportBar importer={importer} />

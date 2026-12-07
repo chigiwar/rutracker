@@ -1,9 +1,8 @@
 import type { DbInfo } from '../../shared/types.ts'
-import { type Language, useI18n } from '../i18n.ts'
+import { type LanguageChoice, useI18n } from '../i18n.ts'
 import { Icon } from './Icon.tsx'
 import { Segments } from './SearchBar.tsx'
 
-export type LanguageChoice = Language | 'system'
 type Props = { language: LanguageChoice; onLanguage(language: LanguageChoice): void; info: DbInfo | null }
 
 export function Settings({ language, onLanguage, info }: Props) {

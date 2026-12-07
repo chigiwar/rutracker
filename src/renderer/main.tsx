@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import './theme.css'
 
 // Room for the window buttons, which macOS draws over the page.
@@ -8,6 +9,8 @@ if (navigator.platform.startsWith('Mac')) document.documentElement.classList.add
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 )

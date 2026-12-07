@@ -23,9 +23,12 @@ export type ResultsSnapshot = {
   indexOf(id: number): number
 }
 
+type Pages = { queryId: number; total: number; rows: Map<number, ReleaseRow[]> }
+
 /**
- * Pages of the current query. Rows of the previous one stay until the first page of the new one
- * arrives. One page is requested at a time, because the API drops waiting requests for newer ones.
+ * Pages of the current query. Old rows stay until the new ones for the same place on screen have
+ * arrived: the top for a new query, the visible rows for a refresh. One page is requested at a time,
+ * because the API drops waiting requests for newer ones.
  */
 export class Results {
   private search: (p: SearchParams) => Promise<SearchResult>
@@ -34,7 +37,11 @@ export class Results {
   /** Grows with every new query and refresh. Responses to older ones are ignored. */
   private generation = 0
   private requested = 0
-  private shown = { queryId: 0, generation: 0, total: 0, pages: new Map<number, ReleaseRow[]>() }
+  private shown: Pages = { queryId: 0, total: 0, rows: new Map() }
+  /** Replaces `shown` once it has the visible rows. */
+  private next: Pages | null = null
+  /** Whether the first page of this generation has arrived. */
+  private fresh = false
   private status: ResultsSnapshot['status'] = 'loading'
   private busy = false
   private visible = [0, 0]
@@ -64,13 +71,14 @@ export class Results {
 
   retry(): void {
     if (this.status !== 'error') return
-    this.status = this.shown.generation === this.generation ? 'ready' : 'loading'
+    this.status = this.fresh && !this.next ? 'ready' : 'loading'
     this.publish()
     this.loadNext()
   }
 
   /** Tells which rows are on screen, so that their pages get loaded. */
   show(first: number, last: number): void {
+    if (this.shown.queryId !== this.requested) return // these are still rows of the previous query
     this.visible = [first, last]
     this.loadNext()
   }
@@ -78,16 +86,20 @@ export class Results {
   private restart(): void {
     this.generation++
     this.busy = false
+    this.fresh = false
+    this.next = null
     this.status = 'loading'
     this.publish()
     this.loadNext()
   }
 
   private nextPage(): number | undefined {
-    if (this.shown.generation !== this.generation) return 0
-    const last = Math.min(this.visible[1], this.shown.total - 1)
+    // The first page always comes first: only that request makes the search process look at new data.
+    const target = this.next ?? (this.fresh ? this.shown : null)
+    if (!target) return 0
+    const last = Math.min(this.visible[1], target.total - 1)
     for (let page = Math.floor(this.visible[0] / PAGE); page * PAGE <= last; page++) {
-      if (!this.shown.pages.has(page)) return page
+      if (!target.rows.has(page)) return page
     }
     return undefined
   }
@@ -103,9 +115,17 @@ export class Results {
     try {
       const { total, rows } = await this.search({ ...query, offset: page * PAGE, limit: PAGE })
       if (generation !== this.generation) return
-      if (this.shown.generation !== generation) this.shown = { queryId: this.requested, generation, total, pages: new Map() }
-      this.shown.pages.set(page, rows)
-      this.status = 'ready'
+      if (!this.fresh) {
+        this.fresh = true
+        this.next = { queryId: this.requested, total, rows: new Map() }
+      }
+      const target = this.next ?? this.shown
+      target.rows.set(page, rows)
+      if (this.nextPage() === undefined) {
+        this.shown = target
+        this.next = null
+      }
+      if (!this.next) this.status = 'ready'
     } catch (e) {
       if (generation !== this.generation) return
       if (!isSuperseded(e)) this.status = 'error'
@@ -116,9 +136,9 @@ export class Results {
   }
 
   private makeSnapshot(): ResultsSnapshot {
-    const { queryId, generation, total, pages } = this.shown
+    const { queryId, total, rows: pages } = this.shown
     return {
-      queryId, total, status: this.status, loaded: generation > 0,
+      queryId, total, status: this.status, loaded: queryId > 0,
       row: (index) => pages.get(Math.floor(index / PAGE))?.[index % PAGE],
       indexOf(id) {
         for (const [page, rows] of pages) {
@@ -205,6 +225,10 @@ export function timeLeft(samples: Sample[], bytesTotal: number): number | null {
   if (!first || !last || last.at - first.at < MIN_SPAN_MS || last.bytes <= first.bytes) return null
   return ((bytesTotal - last.bytes) * (last.at - first.at)) / (last.bytes - first.bytes) / 1000
 }
+
+/** Cmd/Ctrl+F. In a layout without Latin letters, the key in the place of F. */
+export const isFindKey = (e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>) =>
+  (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === 'f' || (e.code === 'KeyF' && !/^[ -~]/.test(e.key)))
 
 /** Remembered choices. Anything unreadable counts as absent. */
 export const prefs = {

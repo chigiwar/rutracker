@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromScroll, scrollRange, toScroll } from '../src/renderer/components/VirtualList.tsx'
-import { defaultDir, flattenFiles, type Query, Results, rowTitle, splitTitle, timeLeft, validSort } from '../src/renderer/state.ts'
+import { defaultDir, flattenFiles, isFindKey, type Query, Results, rowTitle, splitTitle, timeLeft, validSort } from '../src/renderer/state.ts'
 import type { SearchParams, SearchResult } from '../src/shared/types.ts'
 
 const query = (text: string): Query => ({ text, scope: 'title', forumIds: [], includeDeleted: false, sort: 'date', dir: 'desc' })
@@ -99,6 +99,53 @@ describe('Results', () => {
     await calls[1].answer(7)
     expect(results.snapshot()).toMatchObject({ total: 7, queryId })
   })
+
+  it('keeps the rows on screen during a refresh until their replacements arrive', async () => {
+    const { results, calls, title } = setup()
+    results.setQuery(query('a'))
+    await calls[0].answer()
+    results.show(500, 510)
+    await calls[1].answer()
+    results.refresh()
+    expect(calls[2].offset).toBe(0) // makes the search process look at the new data
+    await calls[2].answer(900)
+    expect(calls[3].offset).toBe(500)
+    expect(title(505)).toBe('a 505')
+    expect(results.snapshot()).toMatchObject({ total: 1000, status: 'loading' })
+    await calls[3].answer(900)
+    expect(title(505)).toBe('a 505')
+    expect(results.snapshot()).toMatchObject({ total: 900, status: 'ready' })
+    results.refresh()
+    await calls[4].answer(7) // the visible rows are gone
+    expect(results.snapshot()).toMatchObject({ total: 7, status: 'ready' })
+  })
+
+  it('keeps old rows when part of a refresh fails, and retries that part', async () => {
+    const { results, calls, title } = setup()
+    results.setQuery(query('a'))
+    await calls[0].answer()
+    results.show(500, 510)
+    await calls[1].answer()
+    results.refresh()
+    await calls[2].answer()
+    await calls[3].fail('failed')
+    expect(title(505)).toBe('a 505')
+    results.retry()
+    expect(calls[4].offset).toBe(500)
+    await calls[4].answer(800)
+    expect(results.snapshot()).toMatchObject({ total: 1000, status: 'ready' })
+  })
+
+  it('does not take the place in the old rows for one in the new query', async () => {
+    const { results, calls } = setup()
+    results.setQuery(query('a'))
+    await calls[0].answer()
+    results.setQuery(query('b'))
+    results.show(500, 510) // scrolling the old rows
+    await calls[1].answer()
+    expect(calls).toHaveLength(2)
+    expect(results.snapshot().status).toBe('ready')
+  })
 })
 
 describe('sorting', () => {
@@ -168,6 +215,12 @@ describe('scrolling a list taller than the browser allows', () => {
     const short = scrollRange(46_000, 600)
     expect(toScroll(30_000, short)).toBe(30_000)
   })
+})
+
+it('knows Cmd/Ctrl+F in any keyboard layout', () => {
+  const key = (key: string, code: string, more = {}) => isFindKey({ key, code, metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...more })
+  expect([key('f', 'KeyF'), key('F', 'KeyF'), key('а', 'KeyF'), key('f', 'KeyY')]).toEqual([true, true, true, true])
+  expect([key('u', 'KeyF'), key('f', 'KeyF', { metaKey: false }), key('f', 'KeyF', { shiftKey: true })]).toEqual([false, false, false])
 })
 
 it('estimates the time left from recent progress', () => {

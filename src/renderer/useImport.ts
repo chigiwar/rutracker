@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { Api } from '../shared/api.ts'
 import type { ImportOutcome, ImportProgress } from '../shared/types.ts'
 import type { MessageKey } from './i18n.ts'
 import { type Sample, timeLeft } from './state.ts'
@@ -11,9 +12,8 @@ export type ImportState =
   | { phase: 'failed'; message: MessageKey }
 
 const WINDOW_MS = 60_000
-// An import started before this window was opened reports progress but not its end.
-const SILENCE_MS = 30_000
-const STARTING: ImportState = { phase: 'running', progress: null, secondsLeft: null, cancelling: false }
+// An import started before this page was loaded reports progress but not its end.
+export const SILENCE_MS = 30_000
 
 function afterOutcome(outcome: ImportOutcome, path: string): ImportState {
   if (outcome.status !== 'error') return { phase: 'ended', outcome }
@@ -31,65 +31,99 @@ function rejected(e: unknown): MessageKey {
   return code === 'busy' ? 'errorBusy' : code === 'not-a-file' || code === 'forbidden' ? 'errorNotAFile' : 'errorUnknown'
 }
 
-export function useImport(onEnd: () => void) {
-  const [state, setState] = useState<ImportState>({ phase: 'idle' })
-  const own = useRef(false)
-  const samples = useRef<Sample[]>([])
-  const ended = useRef(onEnd)
-  ended.current = onEnd
+/** The import as the user sees it. An outcome stays until it is dismissed or another import starts. */
+export class Importer {
+  state: ImportState = { phase: 'idle' }
+  onEnd = () => {}
+  private api: Pick<Api, 'pickDump' | 'startImport' | 'cancelImport'>
+  private listeners = new Set<() => void>()
+  /** Whether this page started the running import, and so will get its outcome. */
+  private own = false
+  private choosing = false
+  private samples: Sample[] = []
+  private silence: ReturnType<typeof setTimeout> | undefined
 
-  useEffect(() => {
-    let silence: ReturnType<typeof setTimeout> | undefined
-    const stop = window.api.onImportProgress((progress) => {
-      const now = performance.now()
-      samples.current = [...samples.current.filter((s) => now - s.at < WINDOW_MS), { at: now, bytes: progress.bytesRead }]
-      const secondsLeft = timeLeft(samples.current, progress.bytesTotal)
-      setState((s) => {
-        // The last event can arrive after the outcome.
-        if (s.phase !== 'running' && s.phase !== 'idle') return s
-        return { phase: 'running', progress, secondsLeft, cancelling: s.phase === 'running' && s.cancelling }
-      })
-      clearTimeout(silence)
-      silence = setTimeout(() => {
-        if (own.current) return
-        setState({ phase: 'idle' })
-        ended.current()
-      }, SILENCE_MS)
-    })
-    return () => {
-      stop()
-      clearTimeout(silence)
-    }
-  }, [])
-
-  async function start(path: string, allowOlder = false) {
-    own.current = true
-    samples.current = []
-    setState(STARTING)
-    try {
-      setState(afterOutcome(await window.api.startImport(path, allowOlder), path))
-    } catch (e) {
-      setState({ phase: 'failed', message: rejected(e) })
-    }
-    own.current = false
-    ended.current()
+  constructor(api: Pick<Api, 'pickDump' | 'startImport' | 'cancelImport'>) {
+    this.api = api
   }
 
-  return {
-    state,
-    start,
-    async choose() {
-      const path = await window.api.pickDump().catch(() => null)
-      if (path) await start(path)
-    },
-    async cancel() {
-      setState((s) => (s.phase === 'running' ? { ...s, cancelling: true } : s))
-      await window.api.cancelImport().catch(() => {})
-      if (own.current) return // `start` reports the outcome
-      setState((s) => (s.phase === 'running' ? { phase: 'idle' } : s))
-      ended.current()
-    },
-    dismiss: () => setState({ phase: 'idle' })
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  start = async (path: string, allowOlder = false): Promise<void> => {
+    if (this.state.phase === 'running') return
+    this.own = true
+    this.samples = []
+    this.set({ phase: 'running', progress: null, secondsLeft: null, cancelling: false })
+    const end = await this.api.startImport(path, allowOlder).then(
+      (outcome) => afterOutcome(outcome, path),
+      (e): ImportState => ({ phase: 'failed', message: rejected(e) })
+    )
+    this.own = false
+    this.set(end)
+    this.onEnd()
+  }
+
+  choose = async (): Promise<void> => {
+    if (this.choosing || this.state.phase === 'running') return
+    this.choosing = true
+    const path = await this.api.pickDump().catch(() => null)
+    this.choosing = false
+    if (path) await this.start(path)
+  }
+
+  cancel = async (): Promise<void> => {
+    if (this.state.phase !== 'running') return
+    this.set({ ...this.state, cancelling: true })
+    await this.api.cancelImport().catch(() => {})
+    if (!this.own) this.endForeign() // otherwise `start` reports the outcome
+  }
+
+  dismiss = () => this.set({ phase: 'idle' })
+
+  progress = (progress: ImportProgress) => {
+    const { state } = this
+    // The last event can arrive after the outcome.
+    if (state.phase !== 'running' && state.phase !== 'idle') return
+    const now = performance.now()
+    this.samples = [...this.samples.filter((s) => now - s.at < WINDOW_MS), { at: now, bytes: progress.bytesRead }]
+    this.set({
+      phase: 'running', progress, secondsLeft: timeLeft(this.samples, progress.bytesTotal),
+      cancelling: state.phase === 'running' && state.cancelling
+    })
+    if (!this.own) this.silence = setTimeout(() => this.endForeign(), SILENCE_MS)
+  }
+
+  /** Stops the timer. */
+  release = () => clearTimeout(this.silence)
+
+  private endForeign(): void {
+    if (this.state.phase !== 'running') return
+    this.set({ phase: 'idle' })
+    this.onEnd()
+  }
+
+  private set(state: ImportState): void {
+    clearTimeout(this.silence) // it belongs to the state before
+    this.state = state
+    for (const listener of this.listeners) listener()
   }
 }
-export type Importer = ReturnType<typeof useImport>
+
+export function useImport(onEnd: () => void): Importer {
+  const [importer] = useState(() => new Importer(window.api))
+  useSyncExternalStore(importer.subscribe, () => importer.state)
+  const latest = useRef(onEnd)
+  latest.current = onEnd
+  useEffect(() => {
+    importer.onEnd = () => latest.current()
+    const stop = window.api.onImportProgress(importer.progress)
+    return () => {
+      stop()
+      importer.release()
+    }
+  }, [importer])
+  return importer
+}

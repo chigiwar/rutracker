@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react'
+import { prefs } from './state.ts'
 
 export type Language = 'ru' | 'en'
+export type LanguageChoice = Language | 'system'
 type Plural = Partial<Record<Intl.LDMLPluralRule, string>>
 
 const en = {
@@ -88,7 +90,7 @@ const en = {
   orDrop: 'or drop it on this window',
   dropHere: 'Drop the dump file to import it',
   dumpDate: 'Dump of {date}',
-  noDumpDate: 'Import not finished',
+  importUnfinished: 'Import not finished',
   updateDatabase: 'Update database',
   importing: 'Importing',
   importStarting: 'Reading the file',
@@ -110,6 +112,8 @@ const en = {
   errorBusy: 'An import is already running.',
   errorNotAFile: 'The file could not be opened. Choose it again.',
   startFailed: 'The database could not be opened.',
+  crashed: 'The window stopped working because of an error.',
+  reload: 'Reload',
 
   settings: 'Settings',
   language: 'Language',
@@ -205,7 +209,7 @@ const ru: { [K in MessageKey]: (typeof en)[K] extends string ? string : Plural }
   orDrop: 'или перетащите его в это окно',
   dropHere: 'Отпустите файл дампа, чтобы импортировать его',
   dumpDate: 'Дамп от {date}',
-  noDumpDate: 'Импорт не завершён',
+  importUnfinished: 'Импорт не завершён',
   updateDatabase: 'Обновить базу',
   importing: 'Импорт',
   importStarting: 'Читаем файл',
@@ -227,6 +231,8 @@ const ru: { [K in MessageKey]: (typeof en)[K] extends string ? string : Plural }
   errorBusy: 'Импорт уже идёт.',
   errorNotAFile: 'Не удалось открыть файл. Выберите его ещё раз.',
   startFailed: 'Не удалось открыть базу.',
+  crashed: 'Окно перестало работать из-за ошибки.',
+  reload: 'Перезагрузить',
 
   settings: 'Настройки',
   language: 'Язык',
@@ -241,6 +247,10 @@ const UNITS = { ru: ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'], en: ['B', 'KB', 'MB'
 
 /** `28 ноября 2026 г.` would end a sentence with two full stops. */
 const withoutG = (date: string) => date.replace(/\sг\.$/, '')
+
+// The dump can contain any number, and formatting a date outside the range of Date throws.
+const UNKNOWN = '—'
+const isDate = (unixts: number) => Math.abs(unixts * 1000) <= 8.64e15
 
 export function createI18n(lang: Language) {
   const plural = new Intl.PluralRules(lang)
@@ -264,6 +274,7 @@ export function createI18n(lang: Language) {
     number: (n: number) => integer.format(n),
     /** In units of 1024, as on RuTracker. */
     size(bytes: number): string {
+      if (!Number.isFinite(bytes)) return UNKNOWN
       let unit = 0
       let value = bytes
       while (value >= 999.5 && unit < UNITS[lang].length - 1) {
@@ -273,8 +284,8 @@ export function createI18n(lang: Language) {
       return `${unit === UNITS[lang].length - 1 ? integer.format(value) : precise.format(value)} ${UNITS[lang][unit]}`
     },
     /** Short date of a Unix time. */
-    date: (unixts: number) => short.format(unixts * 1000),
-    longDate: (unixts: number) => withoutG(long.format(unixts * 1000)),
+    date: (unixts: number) => (isDate(unixts) ? short.format(unixts * 1000) : UNKNOWN),
+    longDate: (unixts: number) => (isDate(unixts) ? withoutG(long.format(unixts * 1000)) : UNKNOWN),
     /** Long date of a `YYYY-MM-DD`. */
     day: (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : withoutG(longUtc.format(Date.parse(iso))))
   }
@@ -283,6 +294,9 @@ export type I18n = ReturnType<typeof createI18n>
 
 export const systemLanguage = (languages: readonly string[]): Language =>
   languages.map((l) => l.slice(0, 2)).find((l): l is Language => l === 'ru' || l === 'en') ?? 'en'
+
+export const languageChoice = () => prefs.get<LanguageChoice>('language', ['system', 'ru', 'en'], 'system')
+export const resolveLanguage = (choice: LanguageChoice) => (choice === 'system' ? systemLanguage(navigator.languages) : choice)
 
 export const I18nContext = createContext<I18n>(createI18n('en'))
 export const useI18n = () => useContext(I18nContext)

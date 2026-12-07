@@ -152,7 +152,8 @@ export function parseBBCode(input: string): BBNode[] {
     pos = token.end
     while (stack.at(-1)!.until === i) close()
     const { tag, closing } = token
-    if (tag === 'br' && !closing) addText('\n')
+    if (stack.at(-1)!.tag === 'code') addText(source.slice(token.start, token.end))
+    else if (tag === 'br' && !closing) addText('\n')
     else if (tag === 'hr' && !closing) {
       add(token)
       atBlockEdge = true
@@ -161,8 +162,8 @@ export function parseBBCode(input: string): BBNode[] {
       if (element) depth++
       stack.push({ tag: element ? tag : '', until: token.until, children: element?.children ?? stack.at(-1)!.children })
       if (element && BLOCK.has(tag)) atBlockEdge = true
-    } else if (tag === '*' && stack.at(-1)!.tag !== 'code') addText(closing ? '' : '• ')
-    else if (token.partner === undefined && !(LAYOUT.has(tag) && stack.at(-1)!.tag !== 'code')) addText(source.slice(token.start, token.end))
+    } else if (tag === '*') addText(closing ? '' : '• ')
+    else if (token.partner === undefined && !LAYOUT.has(tag)) addText(source.slice(token.start, token.end))
   }
   addText(source.slice(pos))
   return root

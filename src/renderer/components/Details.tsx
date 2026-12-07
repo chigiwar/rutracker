@@ -5,7 +5,13 @@ import { type I18n, useI18n } from '../i18n.ts'
 import type { Torrents } from '../useTorrents.ts'
 import { FileTree } from './FileTree.tsx'
 
-type Props = { id: number | null; torrents: Torrents; notify(text: string): void }
+type Props = {
+  id: number | null
+  /** A new value loads the release again. */
+  version: number
+  torrents: Torrents
+  notify(text: string): void
+}
 
 const countFiles = (release: ReleaseDetails) => {
   let count = 0
@@ -17,10 +23,12 @@ const countFiles = (release: ReleaseDetails) => {
   return count
 }
 
+type Shown = { id: number; version: number; release: ReleaseDetails | null }
+
 /** The release stays on screen until the next one has loaded. */
-export function Details({ id, torrents, notify }: Props) {
+export function Details({ id, version, torrents, notify }: Props) {
   const { t } = useI18n()
-  const [shown, setShown] = useState<{ id: number; release: ReleaseDetails | null } | 'failed' | null>(null)
+  const [shown, setShown] = useState<Shown | 'failed' | null>(null)
 
   useEffect(() => {
     if (id === null) return setShown(null)
@@ -28,22 +36,22 @@ export function Details({ id, torrents, notify }: Props) {
     // Holding an arrow key passes many releases.
     const timer = setTimeout(() => {
       window.api.details(id).then(
-        (release) => current && setShown({ id, release }),
-        () => current && setShown('failed')
+        (release) => current && setShown({ id, version, release }),
+        () => current && setShown((before) => (before !== null && before !== 'failed' && before.id === id ? before : 'failed'))
       )
     }, 60)
     return () => {
       current = false
       clearTimeout(timer)
     }
-  }, [id])
+  }, [id, version])
 
   return (
     <aside className="details" aria-label={t('details')}>
       {shown === null && <p className="quiet pick">{id === null && t('pickRelease')}</p>}
       {shown === 'failed' && <p className="quiet pick">{t('detailsFailed')}</p>}
       {shown !== null && shown !== 'failed' && (
-        shown.release ? <Release key={shown.id} release={shown.release} torrents={torrents} notify={notify} /> : <p className="quiet pick">{t('releaseMissing')}</p>
+        shown.release ? <Release key={shown.id} release={shown.release} version={shown.version} torrents={torrents} notify={notify} /> : <p className="quiet pick">{t('releaseMissing')}</p>
       )}
     </aside>
   )
@@ -51,7 +59,7 @@ export function Details({ id, torrents, notify }: Props) {
 
 type ReleaseProps = Omit<Props, 'id'> & { release: ReleaseDetails }
 
-function Release({ release, torrents, notify }: ReleaseProps) {
+function Release({ release, version, torrents, notify }: ReleaseProps) {
   const i18n = useI18n()
   const { t } = i18n
   const [tab, setTab] = useState<'description' | 'files'>('description')
@@ -86,9 +94,10 @@ function Release({ release, torrents, notify }: ReleaseProps) {
       <div id="tab-panel" className="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {/* Kept while the files are shown, with its open spoilers and loaded images. */}
         <div className="description" tabIndex={0} hidden={tab !== 'description'}>
-          <Description content={release.content} i18n={i18n} notify={notify} />
+          {/* A changed text starts over, so that it does not load images nobody asked for. */}
+          <Description key={release.content} content={release.content} i18n={i18n} notify={notify} />
         </div>
-        {tab === 'files' && <FileTree files={release.files} />}
+        {tab === 'files' && <FileTree key={version} files={release.files} />}
       </div>
       <Actions release={release} torrents={torrents} notify={notify} />
     </>
@@ -117,7 +126,7 @@ function Description({ content, i18n, notify }: { content: string; i18n: I18n; n
   )
 }
 
-function Actions({ release, torrents, notify }: ReleaseProps) {
+function Actions({ release, torrents, notify }: Omit<ReleaseProps, 'version'>) {
   const { t } = useI18n()
   const { id, title } = release
   const [asking, setAsking] = useState(false)

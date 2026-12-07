@@ -81,7 +81,7 @@ describe('BBCode', () => {
     ])
     expect(html('[list][b][*]a[*]c[/b][/list]')).toContain('<li>a</li><li>c</li></ul>')
     expect(text('[*]a [font=serif1][size=15]b[/color][/size][color=red]')).toBe('• a b')
-    expect(text('[code][*][font=x][/code]')).toBe('[*][font=x]')
+    expect(text('[code][*][font=x][hr][br][/code]')).toBe('[*][font=x][hr][br]')
   })
 
   it('decodes entities once and never makes markup of them', () => {

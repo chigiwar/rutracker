@@ -58,6 +58,16 @@ describe('createI18n', () => {
     expect(en.day('2026-11-28')).toBe('November 28, 2026')
   })
 
+  it.each([9e12, -9e12, 1e300, Infinity, NaN])('does not throw on the number %d from a dump', (n) => {
+    for (const i18n of [ru, en]) {
+      expect(i18n.date(n)).toBe('—')
+      expect(i18n.longDate(n)).toBe('—')
+      expect(typeof i18n.size(n)).toBe('string')
+      expect(i18n.t('releases', { count: n })).toBeTruthy()
+    }
+    expect(en.day('9999-99-99')).toBe('9999-99-99')
+  })
+
   it('puts text in as it is', () => {
     expect(en.t('removeCategory', { name: '$& {count}' })).toContain('$& {count}')
   })

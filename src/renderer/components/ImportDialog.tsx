@@ -100,7 +100,15 @@ export function DropTarget({ onFile }: { onFile(path: string): void }) {
   const drop = useRef(onFile)
   drop.current = onFile
   useEffect(() => {
-    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+    // An image dragged out of a description also counts as a file.
+    let fromPage = false
+    const onDragStart = () => {
+      fromPage = true
+    }
+    const onDragDone = () => {
+      fromPage = false
+    }
+    const hasFiles = (e: DragEvent) => !fromPage && (e.dataTransfer?.types.includes('Files') ?? false)
     const onDragOver = (e: DragEvent) => {
       if (!hasFiles(e)) return
       e.preventDefault()
@@ -117,10 +125,16 @@ export function DropTarget({ onFile }: { onFile(path: string): void }) {
       const path = file && window.api.pathForFile(file)
       if (path) drop.current(path)
     }
+    window.addEventListener('dragstart', onDragStart)
+    window.addEventListener('dragend', onDragDone)
+    window.addEventListener('pointerdown', onDragDone) // `dragend` is lost if the dragged element is gone
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', onDrop)
     return () => {
+      window.removeEventListener('dragstart', onDragStart)
+      window.removeEventListener('dragend', onDragDone)
+      window.removeEventListener('pointerdown', onDragDone)
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onDrop)
