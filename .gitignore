@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+*.log
+.DS_Store
+.env*
+# Data: dumps and databases never go into git
+*.xml
+*.xz
+*.torrent
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
