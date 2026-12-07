@@ -10,14 +10,18 @@ export type Api = {
   categories(includeDeleted: boolean): Promise<CategoryNode[]>
   info(): Promise<DbInfo>
   pickDump(): Promise<string | null>
-  /** Rejects with `busy` while an import runs and with `not-a-file` if the path is not a regular file. */
+  /**
+   * Takes only paths that `pickDump` or `pathForFile` returned since the app started; others reject with
+   * `forbidden`. Also rejects with `busy` while an import runs and with `not-a-file` if it is not a regular
+   * file. The `detail` of an error outcome can be empty.
+   */
   startImport(path: string, allowOlder: boolean): Promise<ImportOutcome>
   /** Resolves once the import has stopped. */
   cancelImport(): Promise<void>
   /** Returns a function that removes the listener. */
   onImportProgress(cb: (p: ImportProgress) => void): () => void
   copyMagnet(id: number): Promise<void>
-  /** Rejects with `busy` while the same release is being saved. */
+  /** Three releases are fetched at a time, further ones wait. Rejects with `busy` while the same one is being saved. */
   saveTorrent(id: number): Promise<SaveTorrentResult>
   /** Resolves once the save has ended. */
   cancelTorrent(id: number): Promise<void>
@@ -40,6 +44,8 @@ export type ApiReply = { value: unknown } | { error: ApiErrorCode }
 
 export const channel = (method: ApiMethod) => `api:${method}`
 export const PROGRESS_CHANNEL = 'api:import-progress'
+/** From the preload only: the user dropped the file at this path. Not on `window.api`. */
+export const DROPPED_CHANNEL = 'preload:dropped'
 
 declare global {
   interface Window {

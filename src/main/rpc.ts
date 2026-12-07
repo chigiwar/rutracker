@@ -64,6 +64,8 @@ export class Background<M extends Methods> {
       if ('failed' in message) answer?.reject(new Error(`A call to ${this.entry} failed`))
       else answer?.resolve(message.value)
     })
+    // A fatal V8 error; `exit` follows. Without a listener it would be thrown here in main.
+    child.on('error', (type, location) => console.error(`${this.entry}: ${type} at ${location}`))
     child.on('exit', (code) => {
       this.child = undefined
       const unanswered = [...this.calls.values()]

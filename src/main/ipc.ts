@@ -1,8 +1,8 @@
 import { stat, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
-import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent, shell } from 'electron'
-import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, PROGRESS_CHANNEL, type SaveTorrentResult } from '../shared/api.ts'
-import type { ImportOutcome, SearchParams, SearchResult } from '../shared/types.ts'
+import { join } from 'node:path'
+import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, shell } from 'electron'
+import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, DROPPED_CHANNEL, PROGRESS_CHANNEL, type SaveTorrentResult } from '../shared/api.ts'
+import type { ImportError, ImportOutcome, SearchParams, SearchResult } from '../shared/types.ts'
 import type { ImporterMethods } from './importer-process.ts'
 import type { QueryMethods } from './query-process.ts'
 import { Background } from './rpc.ts'
@@ -10,6 +10,7 @@ import type { TorrentMethods } from './torrent-process.ts'
 
 const METADATA_TIMEOUT_MS = 60_000
 const QUIT_TIMEOUT_MS = 15_000
+const MAX_FETCHES = 3
 const MAX_TEXT = 500
 const MAX_FORUMS = 2000
 const MAX_LIMIT = 500
@@ -62,13 +63,6 @@ function searchParams(value: unknown): SearchParams {
   }
 }
 
-async function existingFile(value: unknown): Promise<string> {
-  check(typeof value === 'string')
-  const isFile = await stat(value).then((s) => s.isFile(), () => false)
-  if (!isFile) throw new ApiError('not-a-file')
-  return value
-}
-
 /** `Title [id].torrent`, as a file name that macOS, Windows and Linux all accept. */
 export function torrentFileName(title: string, id: number): string {
   const clean = title
@@ -88,11 +82,13 @@ export function torrentFileName(title: string, id: number): string {
   return `${name.trim()} [${id}].torrent`.trimStart()
 }
 
-function withoutPaths(outcome: ImportOutcome, known: string[]): ImportOutcome {
-  if (outcome.status !== 'error') return outcome
-  let { detail } = outcome
-  for (const path of known) detail = detail.replaceAll(path, () => basename(path))
-  return { ...outcome, detail: detail.replace(/'[^']*[\\/][^']*'/g, "'…'") }
+/** Details of other errors can come from Node or SQLite and contain local paths. */
+const PATHLESS: ImportError[] = ['older-dump', 'bad-archive', 'not-a-dump']
+
+function withoutPaths(outcome: ImportOutcome): ImportOutcome {
+  if (outcome.status !== 'error' || PATHLESS.includes(outcome.code)) return outcome
+  console.error(`Import failed, ${outcome.code}: ${outcome.detail}`)
+  return { ...outcome, detail: '' }
 }
 
 /** Handles `window.api` for the window that `getWindow` returns. */
@@ -102,9 +98,13 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
   const torrents = new Background<TorrentMethods>('torrent-process')
   let searching = false
   let waitingSearch: PromiseWithResolvers<void> | undefined
+  /** Dumps the user has picked or dropped. */
+  const approved = new Set<string>()
   let importing: { worker: Background<ImporterMethods>; finished: Promise<void> } | undefined
   let quitting = false
   const saves = new Map<number, { abort: AbortController; finished: Promise<unknown> }>()
+  let fetching = 0
+  const waitingFetches = new Set<PromiseWithResolvers<boolean>>()
   let lastDialog: Promise<unknown> = Promise.resolve()
 
   /** Fast typing must not queue up slow searches, so only the newest one waits for the running one. */
@@ -125,6 +125,15 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
     }
   }
 
+  /** Even a look at an arbitrary path can do harm: on Windows `\\host\share` connects to that host. */
+  async function approvedFile(path: unknown): Promise<string> {
+    check(typeof path === 'string')
+    if (!approved.has(path)) throw new ApiError('forbidden')
+    const isFile = await stat(path).then((s) => s.isFile(), () => false)
+    if (!isFile) throw new ApiError('not-a-file')
+    return path
+  }
+
   function runImport(xzPath: string, allowOlder: boolean): Promise<ImportOutcome> {
     if (importing || quitting) throw new ApiError('busy')
     const worker = new Background<ImporterMethods>('importer-process', [], (progress) => getWindow()?.webContents.send(PROGRESS_CHANNEL, progress))
@@ -143,13 +152,35 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
     await importing.finished
   }
 
+  async function fetchFile(id: number, magnet: string, signal: AbortSignal): Promise<Uint8Array | 'timeout' | 'cancelled'> {
+    if (fetching < MAX_FETCHES) fetching++
+    else {
+      const turn = Promise.withResolvers<boolean>()
+      waitingFetches.add(turn)
+      signal.addEventListener('abort', () => waitingFetches.delete(turn) && turn.resolve(false))
+      if (!(await turn.promise)) return 'cancelled'
+    }
+    const cancel = () => torrents.call('cancel', id).catch(() => {})
+    try {
+      if (signal.aborted) return 'cancelled'
+      signal.addEventListener('abort', cancel)
+      return await torrents.call('fetch', id, magnet, METADATA_TIMEOUT_MS)
+    } finally {
+      signal.removeEventListener('abort', cancel)
+      // The next one takes over this place.
+      const [next] = waitingFetches
+      if (next) {
+        waitingFetches.delete(next)
+        next.resolve(true)
+      } else fetching--
+    }
+  }
+
   async function saveTorrent(id: number, signal: AbortSignal): Promise<SaveTorrentResult> {
     const release = await query.call('magnet', id)
     if (signal.aborted) return 'cancelled'
     if (!release) return 'error'
-    const cancel = () => torrents.call('cancel', id).catch(() => {})
-    signal.addEventListener('abort', cancel)
-    const file = await torrents.call('fetch', id, release.magnet, METADATA_TIMEOUT_MS).finally(() => signal.removeEventListener('abort', cancel))
+    const file = await fetchFile(id, release.magnet, signal)
     if (typeof file === 'string') return file
     const path = await askWhereToSave(torrentFileName(release.title, id), signal)
     if (!path) return 'cancelled'
@@ -179,12 +210,13 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
       const win = getWindow()
       if (!win) return null
       const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: '.xml.xz', extensions: ['xz'] }] })
-      return canceled ? null : (filePaths[0] ?? null)
+      if (canceled || !filePaths[0]) return null
+      approved.add(filePaths[0])
+      return filePaths[0]
     },
     async startImport(path, allowOlder) {
       const older = boolean(allowOlder)
-      const xzPath = await existingFile(path)
-      return withoutPaths(await runImport(xzPath, older), [xzPath, dbPath])
+      return withoutPaths(await runImport(await approvedFile(path), older))
     },
     cancelImport,
     async copyMagnet(id) {
@@ -213,10 +245,15 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
     openTopic: async (id) => shell.openExternal(`https://rutracker.org/forum/viewtopic.php?t=${topicId(id)}`)
   }
 
-  const isOwnFrame = ({ sender, senderFrame }: IpcMainInvokeEvent) => {
+  const isOwnFrame = ({ sender, senderFrame }: IpcMainInvokeEvent | IpcMainEvent) => {
     const own = getWindow()?.webContents
     return own !== undefined && sender === own && senderFrame === own.mainFrame
   }
+
+  ipcMain.on(DROPPED_CHANNEL, (event, path: unknown) => {
+    if (isOwnFrame(event) && typeof path === 'string') approved.add(path)
+    event.returnValue = null // the preload waits for this
+  })
 
   for (const method of API_METHODS) {
     ipcMain.handle(channel(method), async (event, ...args): Promise<ApiReply> => {

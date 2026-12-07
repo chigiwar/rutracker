@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,16 +42,20 @@ class FakeProcess extends EventEmitter {
 
 const electron = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
-  processes: [] as unknown[],
+  listeners: new Map<string, (event: unknown, ...args: unknown[]) => void>(),
   fork: undefined as unknown as (path: string, args: string[]) => unknown,
   dialog: { showSaveDialog: vi.fn(), showOpenDialog: vi.fn() },
   clipboard: { writeText: vi.fn() },
   shell: { openExternal: vi.fn() }
 }))
+vi.mock('node:fs/promises', { spy: true })
 vi.mock('electron', () => ({
   ...electron,
   app: { getPath: () => '/data' },
-  ipcMain: { handle: (name: string, fn: never) => electron.handlers.set(name, fn) },
+  ipcMain: {
+    handle: (name: string, fn: never) => electron.handlers.set(name, fn),
+    on: (name: string, fn: never) => electron.listeners.set(name, fn)
+  },
   utilityProcess: { fork: (path: string, args: string[]) => electron.fork(path, args) }
 }))
 
@@ -74,6 +79,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'rt-ipc-'))
   dump = join(dir, 'dump.xml.xz')
   writeFileSync(dump, '')
+  drop(dump)
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -81,7 +87,14 @@ afterEach(() => {
 })
 
 const callFrom = (event: unknown, method: ApiMethod, ...args: unknown[]) => electron.handlers.get(`api:${method}`)!(event, ...args) as Promise<ApiReply>
-const call = (method: ApiMethod, ...args: unknown[]) => callFrom({ sender: webContents, senderFrame: mainFrame }, method, ...args)
+const ownFrame = { sender: webContents, senderFrame: mainFrame }
+const call = (method: ApiMethod, ...args: unknown[]) => callFrom(ownFrame, method, ...args)
+/** What the preload's pathForFile sends. */
+function drop(path: unknown, from: object = ownFrame) {
+  const event = { ...from, returnValue: undefined }
+  electron.listeners.get('preload:dropped')!(event, path)
+  expect(event.returnValue).toBeNull()
+}
 /** The newest process of that kind. */
 const child = (name: string) => vi.waitFor(() => processes.findLast((p) => p.name === name) ?? Promise.reject(new Error(`no ${name}`)))
 
@@ -125,9 +138,38 @@ describe('argument validation', () => {
   })
 
   it('imports only from an existing regular file', async () => {
-    for (const path of ['', join(dir, 'missing'), dir, 'a\0b', '/dev/null']) expect(await call('startImport', path, false)).toEqual({ error: 'not-a-file' })
+    for (const path of ['', join(dir, 'missing'), dir, 'a\0b', '/dev/null']) {
+      drop(path)
+      expect(await call('startImport', path, false)).toEqual({ error: 'not-a-file' })
+    }
     expect(await call('startImport', dump, 'yes')).toEqual({ error: 'bad-argument' })
     expect(processes).toEqual([])
+  })
+
+  it('does not even look at a file the user did not choose', async () => {
+    const other = join(dir, 'other.xz')
+    writeFileSync(other, '')
+    drop(other, { sender: webContents, senderFrame: {} })
+    for (const path of [other, '\\\\host\\share\\x']) expect(await call('startImport', path, false)).toEqual({ error: 'forbidden' })
+    expect(stat).not.toHaveBeenCalled()
+    expect(processes).toEqual([])
+  })
+
+  it('imports a picked file, and again with allowOlder', async () => {
+    const picked = join(dir, 'picked.xz')
+    writeFileSync(picked, '')
+    electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] }).mockResolvedValueOnce({ canceled: false, filePaths: [picked] })
+    expect(await call('pickDump')).toEqual({ value: null })
+    expect(await call('pickDump')).toEqual({ value: picked })
+    const older = { status: 'error', code: 'older-dump', detail: 'Dump 1 is older than 2' }
+    for (const allowOlder of [false, true]) {
+      const started = call('startImport', picked, allowOlder)
+      const importer = await vi.waitFor(() => processes[allowOlder ? 1 : 0] ?? Promise.reject(new Error('not started')))
+      const run = await importer.next('run')
+      expect(run.args[2]).toBe(allowOlder)
+      run.answer(older)
+      expect(await started).toEqual({ value: older })
+    }
   })
 
   it('refuses other frames and windows', async () => {
@@ -148,6 +190,7 @@ describe('queries', () => {
 
     const pending = [call('info'), call('details', 1)]
     await query.next('details')
+    query.emit('error', 'FatalError', 'somewhere', '') // throws if nothing listens
     query.emit('exit', 1)
     expect(await Promise.all(pending)).toEqual([{ error: 'failed' }, { error: 'failed' }])
 
@@ -236,11 +279,12 @@ describe('import', () => {
     expect(await started).toEqual({ value: { status: 'cancelled', stats } })
   })
 
-  it('keeps local paths out of error details', async () => {
+  it.each(['unknown', 'disk-full'])('keeps the detail of %s, which can contain paths, in main', async (code) => {
     const started = call('startImport', dump, false)
     const run = await (await child('importer-process')).next('run')
-    run.answer({ status: 'error', code: 'unknown', detail: `${dump}: ENOENT, open '/Users/me/x' after 'C:\\Users\\me\\y', /data/rutracker.db` })
-    expect(await started).toEqual({ value: { status: 'error', code: 'unknown', detail: "dump.xml.xz: ENOENT, open '…' after '…', rutracker.db" } })
+    run.answer({ status: 'error', code, detail: `open ${dump}` })
+    expect(await started).toEqual({ value: { status: 'error', code, detail: '' } })
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(dump))
   })
 
   it('stops for quitting, and refuses a new one', async () => {
@@ -337,6 +381,31 @@ describe('release actions', () => {
     fetchA.answer('cancelled')
     fetchB.answer(new Uint8Array(1))
     expect(await Promise.all([a, b, cancelled])).toEqual([{ value: 'cancelled' }, { value: 'saved' }, { value: undefined }])
+  })
+
+  it('fetches three at a time, and a waiting one can be cancelled', async () => {
+    const saved = []
+    for (const id of [1, 2, 3, 4, 5]) {
+      saved.push(call('saveTorrent', id))
+      await found(release)
+    }
+    const torrents = await child('torrent-process')
+    const fetchedIds = () => torrents.calls.map((c) => c.args[0])
+    await vi.waitFor(() => expect(fetchedIds()).toEqual([1, 2, 3]))
+    await call('cancelTorrent', 4)
+    expect(await saved[3]).toEqual({ value: 'cancelled' })
+    expect(torrents.calls.every((c) => c.method === 'fetch')).toBe(true)
+    expect(fetchedIds()).toEqual([1, 2, 3])
+    ;(await torrents.next('fetch')).answer('timeout')
+    await vi.waitFor(() => expect(fetchedIds()).toEqual([2, 3, 5]))
+    for (let i = 0; i < 3; i++) (await torrents.next('fetch')).answer('timeout')
+    expect(await Promise.all([saved[0], saved[1], saved[2], saved[4]])).toEqual(Array(4).fill({ value: 'timeout' }))
+    // All places are free again.
+    for (const id of [6, 7, 8]) {
+      void call('saveTorrent', id)
+      await found(release)
+    }
+    await vi.waitFor(() => expect(fetchedIds()).toEqual([6, 7, 8]))
   })
 
   it('cancels a save before it reaches the network', async () => {
