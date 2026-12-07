@@ -14,7 +14,8 @@ const mainEntries = {
   'query-process': resolve('src/main/query-process.ts'),
   'importer-process': resolve('src/main/importer-process.ts'),
   'torrent-process': resolve('src/main/torrent-process.ts'),
-  'prepare-worker': resolve('src/core/prepare-worker.ts')
+  'prepare-worker': resolve('src/core/prepare-worker.ts'),
+  'warm-worker': resolve('src/core/warm-worker.ts')
 }
 
 export default defineConfig({
