@@ -26,11 +26,23 @@ describe('splitRecords', () => {
     expect(out[0].toString()).toContain('b\n</torrent>\nc')
   })
 
-  it('yields buffers that stay valid after the generator advances', async () => {
-    const out: Buffer[] = []
-    const src = Buffer.from(dumpXml(records))
-    for await (const b of splitRecords(chunked(Buffer.from(src), 3))) out.push(b)
-    expect(out.map((b) => b.toString() + '\n')).toEqual(records)
+  // Total well over the 1 MiB initial buffer: forces compaction, growth, and a record larger than the buffer.
+  describe('large input', () => {
+    const filler = 'x'.repeat(300) + '\n'
+    const big: string[] = []
+    for (let i = 0; i < 6; i++) big.push(releaseXml({ id: 100 + i, content: filler.repeat(1000 + i * 37) }))
+    big.push(releaseXml({ id: 200, content: `head\n</torrent>\n${'y'.repeat(1_200_000)}\n</torrent>\ntail` }))
+    for (let i = 0; i < 5; i++) big.push(releaseXml({ id: 300 + i, content: `a\n</torrent>\nb${i}` }))
+    const xml = Buffer.from(dumpXml(big))
+
+    it.each([1000, 700000])('keeps every record byte-identical and valid after advancing, chunk size %i', async (size) => {
+      expect(xml.length).toBeGreaterThan(3 * (1 << 20))
+      expect(big.some((r) => r.length > 1 << 20)).toBe(true)
+      const out: Buffer[] = []
+      for await (const b of splitRecords(chunked(Buffer.from(xml), size))) out.push(b) // read only after all were yielded
+      expect(out).toHaveLength(big.length)
+      out.forEach((b, i) => expect(b.equals(Buffer.from(big[i].slice(0, -1)))).toBe(true))
+    })
   })
 
   it('handles an empty dump', async () => {

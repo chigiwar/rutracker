@@ -3,7 +3,7 @@ import type { FileNode, ParsedRelease } from '../shared/types'
 
 // Characters XML 1.0 forbids; the dump's descriptions occasionally contain them.
 // eslint-disable-next-line no-control-regex
-const ILLEGAL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g
+const ILLEGAL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g
 
 function num(value: string | undefined, what: string, required: boolean): number {
   if (value === undefined) {
