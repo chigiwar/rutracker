@@ -3,9 +3,9 @@ import { type LanguageChoice, useI18n } from '../i18n.ts'
 import { Icon } from './Icon.tsx'
 import { Segments } from './SearchBar.tsx'
 
-type Props = { language: LanguageChoice; onLanguage(language: LanguageChoice): void; info: DbInfo | null }
+type Props = { language: LanguageChoice; onLanguage(language: LanguageChoice): void; info: DbInfo | null; importing: boolean }
 
-export function Settings({ language, onLanguage, info }: Props) {
+export function Settings({ language, onLanguage, info, importing }: Props) {
   const { t, day, longDate } = useI18n()
   return (
     <>
@@ -23,6 +23,7 @@ export function Settings({ language, onLanguage, info }: Props) {
             <h2>{t('database')}</h2>
             <p>{t('releases', { count: info.releases })}</p>
             {info.dumpDate && <p>{t('dumpDate', { date: day(info.dumpDate) })}</p>}
+            {info.pendingDumpDate && !importing && <p>{t('dumpUnfinished', { date: day(info.pendingDumpDate) })}</p>}
             {info.updatedAt !== null && <p>{t('updatedAt', { date: longDate(info.updatedAt / 1000) })}</p>}
           </>
         )}

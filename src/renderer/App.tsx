@@ -68,7 +68,7 @@ export function App() {
 
   const settings = (
     <Settings
-      info={info} language={language}
+      info={info} importing={importing} language={language}
       onLanguage={(choice) => {
         prefs.set('language', choice)
         setLanguage(choice)
@@ -258,6 +258,7 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
 
   const chips = useMemo(() => selectedNodes(categories, selected), [categories, selected])
   const tree = useMemo(() => withReleases(categories), [categories])
+  const unfinished = importing ? null : info.pendingDumpDate
   const clearCategories = () => setSelected(new Set())
 
   return (
@@ -267,9 +268,12 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
         <CategoryTree nodes={tree} selected={selected} onChange={setSelected} />
         <div className="side-foot">
           <label><input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} /> {t('showDeleted')}</label>
-          <p className="quiet">
-            {info.updatedAt === null ? t('importUnfinished') : info.dumpDate ? t('dumpDate', { date: i18n.day(info.dumpDate) }) : t('updatedAt', { date: i18n.longDate(info.updatedAt / 1000) })}
-          </p>
+          {(info.updatedAt !== null || !unfinished) && (
+            <p className="quiet">
+              {info.updatedAt === null ? t('importUnfinished') : info.dumpDate ? t('dumpDate', { date: i18n.day(info.dumpDate) }) : t('updatedAt', { date: i18n.longDate(info.updatedAt / 1000) })}
+            </p>
+          )}
+          {unfinished && <p>{t('dumpUnfinished', { date: i18n.day(unfinished) })}</p>}
           <button type="button" disabled={importing} onClick={importer.choose}>{t('updateDatabase')}</button>
         </div>
       </nav>

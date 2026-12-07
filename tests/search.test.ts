@@ -317,9 +317,9 @@ describe('details, categories and info', () => {
     expect(searcher.categories(true)).toMatchObject([{ count: 3, children: [{ count: 2 }, { count: 1 }] }])
   })
   it('reports the database state', () => {
-    expect(searcher.info()).toEqual({ releases: 0, dumpDate: null, updatedAt: null })
+    expect(searcher.info()).toEqual({ releases: 0, dumpDate: null, pendingDumpDate: null, updatedAt: null })
     add({ id: 1 }, { id: 2, deleted: true })
-    writer.exec("INSERT INTO meta VALUES ('dump_date', '2026-11-28'), ('updated_at', '1796000000000')")
-    expect(searcher.info()).toEqual({ releases: 2, dumpDate: '2026-11-28', updatedAt: 1796000000000 })
+    writer.exec("INSERT INTO meta VALUES ('dump_date', '2026-11-28'), ('updated_at', '1796000000000'), ('pending_dump_date', '2026-12-05')")
+    expect(searcher.info()).toEqual({ releases: 2, dumpDate: '2026-11-28', pendingDumpDate: '2026-12-05', updatedAt: 1796000000000 })
   })
 })

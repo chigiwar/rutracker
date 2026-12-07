@@ -26,6 +26,15 @@ const WAL_LIMIT_BYTES = 256 << 20
 const FTS_HASH_BYTES = 16 << 20 // holds a whole batch, so each makes one index segment
 const WORKER_YOUNG_MB = 24 // the default costs about 50 MB more per worker and is no faster
 
+/**
+ * Meta key for the date of an import that has changed data but not completed. If several in a row did
+ * not, it is the newest date, because rows from that dump may still be there. So a confirmed import of
+ * an older dump never lowers it, and has to be confirmed again if it was interrupted. Any completed
+ * import with a date removes it. A dump without a date neither sets nor removes it: nobody knows
+ * whether it replaced those rows.
+ */
+const PENDING = 'pending_dump_date'
+
 export type ImportOptions = {
   xzPath: string
   dbPath: string
@@ -83,7 +92,7 @@ export async function runImport(o: ImportOptions, internals: ImportInternals = {
     internals.onOpen?.(db)
     file = createReadStream(o.xzPath, { highWaterMark: READ_CHUNK, signal: o.signal })
     pool = new WorkerPool(internals.workers ?? Math.max(1, availableParallelism() - 2), internals.workerUrl ?? defaultWorkerUrl(), o.signal)
-    await importRecords(o, internals, { db, file, pool, stats, bytesTotal })
+    await importRecords(o, internals, { db, file, pool, stats, bytesTotal, dumpDate })
     o.signal.throwIfAborted()
     if (o.limit === undefined) writeVersion(db, dumpDate)
     return { status: 'done', stats }
@@ -121,7 +130,8 @@ async function openForImport(o: ImportOptions, dumpDate: string | null, internal
   const dbBytes = await stat(o.dbPath).then((s) => s.size, () => 0)
   let db = dbBytes > 0 ? openDb(o.dbPath, 'rw') : undefined
   try {
-    const current = db && getMeta(db, 'dump_date')
+    // An unfinished import may have left rows from its dump.
+    const current = db && [getMeta(db, 'dump_date'), getMeta(db, PENDING)].filter((date) => date !== undefined).sort().at(-1)
     if (current && dumpDate && dumpDate < current && !o.allowOlder) {
       throw new ImportFailure('older-dump', `Dump ${dumpDate} is older than the imported ${current}`)
     }
@@ -156,7 +166,10 @@ function getMeta(db: DatabaseSync, key: string): string | undefined {
 function writeVersion(db: DatabaseSync, dumpDate: string | null): void {
   transaction(db, () => {
     const set = db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)')
-    if (dumpDate) set.run('dump_date', dumpDate)
+    if (dumpDate) {
+      set.run('dump_date', dumpDate)
+      db.prepare('DELETE FROM meta WHERE key = ?').run(PENDING)
+    }
     set.run('updated_at', String(Date.now()))
   })
 }
@@ -182,11 +195,11 @@ type Batch = { keys: RecordKey[]; result: Promise<PrepareResponse>; ready: boole
 async function importRecords(
   o: ImportOptions,
   internals: ImportInternals,
-  { db, file, pool, stats, bytesTotal }: { db: DatabaseSync; file: ReadStream; pool: WorkerPool; stats: ImportStats; bytesTotal: number }
+  { db, file, pool, stats, bytesTotal, dumpDate }: { db: DatabaseSync; file: ReadStream; pool: WorkerPool; stats: ImportStats; bytesTotal: number; dumpDate: string | null }
 ): Promise<void> {
   const { batchSize = BATCH_SIZE, progressMs = PROGRESS_MS } = internals
   const limit = o.limit ?? Infinity
-  const writer = createWriter(db, stats, internals.onFailed)
+  const writer = createWriter(db, stats, o.limit === undefined ? dumpDate : null, internals.onFailed)
   const queue: Batch[] = [] // sent to workers, oldest first; written in this order
   // Ids that are collected or queued but not written: the database is not yet the latest word on them.
   const pending = new Map<number, RecordKey>()
@@ -275,7 +288,8 @@ async function* decompress(file: ReadStream, path: string, size: number): AsyncG
   }
 }
 
-function createWriter(db: DatabaseSync, stats: ImportStats, onFailed?: (id: number, reason: string) => void) {
+/** `pendingDate` is stored with the first change. */
+function createWriter(db: DatabaseSync, stats: ImportStats, pendingDate: string | null, onFailed?: (id: number, reason: string) => void) {
   const selectFingerprint = db.prepare('SELECT fingerprint FROM release WHERE id = ?')
   const putRelease = db.prepare(`INSERT OR REPLACE INTO release
     (id, title, name_key, unixts, size, forum_id, deleted, hash, tracker_id, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -284,6 +298,8 @@ function createWriter(db: DatabaseSync, stats: ImportStats, onFailed?: (id: numb
   // The text arrives as UTF-8 bytes, which spares this thread two string conversions.
   const insertFts = db.prepare('INSERT INTO fts(rowid, t, c) VALUES (?, CAST(? AS TEXT), CAST(? AS TEXT))')
   const replaceFts = db.prepare('INSERT OR REPLACE INTO fts(rowid, t, c) VALUES (?, CAST(? AS TEXT), CAST(? AS TEXT))')
+  const putPending = db.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = max(value, excluded.value)')
+  let pendingStored = pendingDate === null
   const walPath = `${db.location()}-wal`
   const forums = new Map((db.prepare('SELECT id, name FROM forum').all() as { id: number; name: string }[]).map((f) => [f.id, f.name]))
 
@@ -324,6 +340,10 @@ function createWriter(db: DatabaseSync, stats: ImportStats, onFailed?: (id: numb
         texts.push({ id: key.id, replace: stored !== undefined, title, content })
         count[stored ? 'updated' : 'added']++
       })
+      if (texts.length > 0 && !pendingStored) {
+        putPending.run(PENDING, pendingDate)
+        pendingStored = true
+      }
       // FTS5 collects rows in memory, but flushes them to a new index segment whenever another
       // table is written or a rowid is lower than the last one. So: after the rest, in id order.
       texts.sort((a, b) => a.id - b.id)

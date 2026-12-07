@@ -116,12 +116,13 @@ export class Searcher {
   }
 
   info(): DbInfo {
-    const rows = this.db.prepare("SELECT key, value FROM meta WHERE key IN ('dump_date', 'updated_at')").all() as { key: string; value: string }[]
+    const rows = this.db.prepare("SELECT key, value FROM meta WHERE key IN ('dump_date', 'updated_at', 'pending_dump_date')").all() as { key: string; value: string }[]
     const meta = new Map(rows.map((r) => [r.key, r.value]))
     const updatedAt = meta.get('updated_at')
     return {
       releases: this.count({ forumIds: [], includeDeleted: true }),
       dumpDate: meta.get('dump_date') ?? null,
+      pendingDumpDate: meta.get('pending_dump_date') ?? null,
       updatedAt: updatedAt === undefined ? null : Number(updatedAt)
     }
   }

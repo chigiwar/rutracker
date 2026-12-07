@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,7 +53,8 @@ const state = () => ({
   bodies: query('SELECT * FROM body ORDER BY id'),
   forums: query('SELECT * FROM forum ORDER BY id'),
   indexed: match('word'),
-  dumpDate: meta('dump_date')
+  dumpDate: meta('dump_date'),
+  pending: meta('pending_dump_date')
 })
 const stats = (processed: number, s: Partial<Record<'added' | 'updated' | 'unchanged' | 'failed', number>>) => ({
   processed, added: 0, updated: 0, unchanged: 0, failed: 0, ...s
@@ -196,7 +198,7 @@ describe('runImport', () => {
     expect(stored).toBeGreaterThan(0)
     expect(stored).toBeLessThan(150)
     expect(cancelled).toMatchObject({ stats: stats(stored, { added: stored }) })
-    expect(query('SELECT * FROM meta')).toEqual([])
+    expect(query('SELECT * FROM meta')).toEqual([{ key: 'pending_dump_date', value: '2026-01-01' }])
 
     expect(await run(xz)).toEqual(done(150, { added: 150 - stored, unchanged: stored }))
     const resumed = state()
@@ -271,5 +273,103 @@ describe('runImport', () => {
       })
       expect(ids()).toEqual([])
     }
+  })
+})
+
+describe('an unfinished import', () => {
+  const dates = () => [meta('dump_date'), meta('pending_dump_date')]
+  const refused = (current: string) => ({ status: 'error', code: 'older-dump', detail: expect.stringContaining(`imported ${current}`) })
+  /** Two records, of which a cancelled run stores only the first. */
+  const version = (date: string, text = date) => dump(`rutracker-${date}.xml.xz`, [rel(1, `word ${text}`), rel(2, `word ${text}`)])
+  async function interrupt(xz: string, o: Partial<ImportOptions> = {}) {
+    const abort = new AbortController()
+    const onProgress = (p: ImportProgress) => {
+      if (p.added + p.updated > 0) abort.abort()
+    }
+    const r = await run(xz, { ...o, signal: abort.signal, onProgress }, { batchSize: 1, workers: 1, progressMs: 0 })
+    expect(r).toMatchObject({ status: 'cancelled' })
+  }
+
+  it('keeps an older dump out after a killed first import, and can be finished', { timeout: 30_000 }, async () => {
+    const xz = await dump('rutracker-20261128.xml.xz', bulky(150))
+    const script = join(dir, 'kill.mjs')
+    writeFileSync(script, `
+      import { runImport } from ${JSON.stringify(new URL('../src/core/importer.ts', import.meta.url).href)}
+      const [xzPath, dbPath] = process.argv.slice(2)
+      await runImport(
+        { xzPath, dbPath, signal: new AbortController().signal, onProgress: (p) => p.added > 0 && process.kill(process.pid, 'SIGKILL') },
+        { workers: 1, batchSize: 5, progressMs: 0, statfs: async () => ({ bavail: 1e12, bsize: 1 }) }
+      )`)
+    expect(spawnSync(process.execPath, [script, xz, dbPath]).signal).toBe('SIGKILL')
+    const stored = ids().length
+    expect(stored).toBeGreaterThan(0)
+    expect(stored).toBeLessThan(150)
+    expect(dates()).toEqual([undefined, '2026-11-28'])
+
+    const before = state()
+    expect(await run(await dump('rutracker-20260101.xml.xz', [rel(1, 'word old')]))).toMatchObject(refused('2026-11-28'))
+    expect(state()).toEqual(before)
+    expect(await run(xz)).toEqual(done(150, { added: 150 - stored, unchanged: stored }))
+    expect(dates()).toEqual(['2026-11-28', undefined])
+  })
+
+  it('keeps the previous dump out after a cancelled update, and can be finished', async () => {
+    const old = await version('20261128')
+    const newer = await version('20261205')
+    await run(old)
+    await interrupt(newer)
+    expect([title(1), title(2)]).toEqual(['word 20261205', 'word 20261128'])
+    expect(dates()).toEqual(['2026-11-28', '2026-12-05'])
+    expect(await run(old)).toMatchObject(refused('2026-12-05'))
+    expect(title(1)).toBe('word 20261205')
+    expect(await run(newer)).toEqual(done(2, { updated: 1, unchanged: 1 }))
+    expect(dates()).toEqual(['2026-12-05', undefined])
+  })
+
+  it('can be given up for a confirmed older dump', async () => {
+    const old = await version('20261128')
+    await run(old)
+    await interrupt(await version('20261205'))
+    // Rows of 5 December can remain until a run completes, so an interrupted one does not lower the date.
+    await interrupt(old, { allowOlder: true })
+    expect(dates()).toEqual(['2026-11-28', '2026-12-05'])
+    expect(await run(old)).toMatchObject(refused('2026-12-05'))
+    expect(await run(old, { allowOlder: true })).toMatchObject({ status: 'done' })
+    expect([title(1), title(2)]).toEqual(['word 20261128', 'word 20261128'])
+    expect(dates()).toEqual(['2026-11-28', undefined])
+  })
+
+  it('of a confirmed older dump is confirmed again, or undone by the current dump', async () => {
+    const old = await version('20261128')
+    const current = await version('20261205')
+    for (const [finish, allowOlder, date] of [[current, false, '2026-12-05'], [old, true, '2026-11-28']] as const) {
+      await run(current)
+      await interrupt(old, { allowOlder: true })
+      expect(dates()).toEqual(['2026-12-05', '2026-11-28'])
+      expect(await run(old)).toMatchObject(refused('2026-12-05'))
+      expect(await run(finish, { allowOlder })).toEqual(done(2, { updated: 1, unchanged: 1 }))
+      expect(title(1)).toBe(title(2))
+      expect(dates()).toEqual([date, undefined])
+    }
+  })
+
+  it('stays unfinished after a dump without a date and after a run with a limit', async () => {
+    await run(await version('20261128'))
+    await interrupt(await version('20261205'))
+    const undated = await dump('copy.xml.xz', many(3))
+    await interrupt(undated)
+    expect(await run(undated)).toMatchObject({ status: 'done' })
+    expect(await run(await version('20261212'), { limit: 1 })).toMatchObject({ status: 'done' })
+    expect(dates()).toEqual(['2026-11-28', '2026-12-05'])
+  })
+
+  it('leaves no trace if it changed nothing', async () => {
+    await run(await version('20261128', 'same'))
+    const abort = new AbortController()
+    const onProgress = (p: ImportProgress) => {
+      if (p.unchanged > 0) abort.abort()
+    }
+    expect(await run(await version('20261205', 'same'), { signal: abort.signal, onProgress }, { progressMs: 0 })).toMatchObject({ status: 'cancelled' })
+    expect(dates()).toEqual(['2026-11-28', undefined])
   })
 })

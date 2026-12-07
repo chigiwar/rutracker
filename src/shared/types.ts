@@ -14,4 +14,6 @@ export type ImportStats = { processed: number; added: number; updated: number; u
 export type ImportProgress = ImportStats & { bytesRead: number; bytesTotal: number }
 export type ImportError = 'older-dump' | 'bad-archive' | 'not-a-dump' | 'disk-full' | 'unknown'
 export type ImportOutcome = { status: 'done' | 'cancelled'; stats: ImportStats } | { status: 'error'; code: ImportError; detail: string }
-export type DbInfo = { releases: number; dumpDate: string | null; updatedAt: number | null }
+export type DbInfo = { releases: number; dumpDate: string | null; updatedAt: number | null
+  /** Date of the dump whose import has begun to change the database but has not completed. */
+  pendingDumpDate: string | null }
