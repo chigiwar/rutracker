@@ -4,7 +4,8 @@ Desktop app for browsing and searching a local RuTracker dump.
 Stack: Electron, React, TypeScript, SQLite (FTS5).
 
 Status: working app. Import, update, search, details, magnet links, `.torrent` from peers and a macOS
-arm64 package are done. The package was run on macOS only; Windows and Linux are untested.
+arm64 package are done. The live check of `.torrent` saving against real peers is pending. The package
+was run on macOS only; Windows and Linux are untested.
 
 ## Commands
 - `npm install` (install scripts are blocked; if the Electron binary is missing run

@@ -56,6 +56,10 @@ xattr -dr com.apple.quarantine "/Applications/RuTracker Browser.app"
 обновятся. Раздачи, которых в новом дампе нет, остаются в базе. Удалённые с RuTracker скрыты, их
 включает «Показывать удалённые». Дамп старее текущего программа импортирует только после подтверждения.
 
+Если обновление прервалось, в базе остаются и старые, и новые данные. Поиск работает, а под категориями
+написано, какой дамп импортирован не полностью. Выберите этот файл ещё раз, чтобы закончить. До этого
+любой дамп старее него, даже прежний, тоже потребует подтверждения.
+
 ## Поиск
 
 | Запрос | Что найдётся |
@@ -99,7 +103,8 @@ xattr -dr com.apple.quarantine "/Applications/RuTracker Browser.app"
 | Начало очень частого слова, например `про` (2,5 млн раздач) | до 3,7 с |
 
 Время поиска включает паузу 0,25 с после ввода. Если базы ещё нет в кэше диска, как после перезагрузки,
-первый поиск по релевантности занимает до 1,3 с. Во время импорта частые слова ищутся до 3 с.
+первый список после запуска может появиться только через 2,3 с, а первый поиск по релевантности
+занимает до 1,3 с. Во время импорта частые слова ищутся до 3 с.
 
 ## In English
 
@@ -112,6 +117,8 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
   "Open Anyway" in System Settings → Privacy & Security. Do this only if you trust the source.
 - **Import:** choose the `.xml.xz` or drop it on the window, no unpacking. The first import needs 25 GB
   of free space. "Update database" with a newer dump adds and updates releases.
+- **Interrupted update:** search still works, and a note below the categories names the dump that is not
+  fully imported. Choose that file again to finish. Until then, any older dump needs a confirmation.
 - **Search:** all words must match, in any form. `"words in quotes"` must be adjacent and in order. The
   last word also matches as a prefix from 3 letters on.
 - **Privacy:** saving a `.torrent` connects to a tracker, DHT and peers, and shows them your IP address.
