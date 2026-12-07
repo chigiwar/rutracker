@@ -1,6 +1,6 @@
 import { stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, shell } from 'electron'
+import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, powerSaveBlocker, shell } from 'electron'
 import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, DROPPED_CHANNEL, PROGRESS_CHANNEL, type SaveTorrentResult } from '../shared/api.ts'
 import type { ImportError, ImportOutcome, SearchParams, SearchResult } from '../shared/types.ts'
 import type { ImporterMethods } from './importer-process.ts'
@@ -100,7 +100,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
   let waitingSearch: PromiseWithResolvers<void> | undefined
   /** Dumps the user has picked or dropped. */
   const approved = new Set<string>()
-  let importing: { worker: Background<ImporterMethods>; finished: Promise<void> } | undefined
+  let importing: { worker: Background<ImporterMethods>; end(): void; finished: Promise<void> } | undefined
   let quitting = false
   const saves = new Map<number, { abort: AbortController; finished: Promise<unknown> }>()
   let fetching = 0
@@ -138,11 +138,16 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
     if (importing || quitting) throw new ApiError('busy')
     const worker = new Background<ImporterMethods>('importer-process', [], (progress) => getWindow()?.webContents.send(PROGRESS_CHANNEL, progress))
     const outcome = worker.call('run', xzPath, dbPath, allowOlder)
+    const blocker = powerSaveBlocker.start('prevent-app-suspension')
+    let ended = false
     const end = () => {
+      if (ended) return
+      ended = true
+      powerSaveBlocker.stop(blocker)
       worker.kill()
       importing = undefined
     }
-    importing = { worker, finished: outcome.then(end, end) }
+    importing = { worker, end, finished: outcome.then(end, end) }
     return outcome
   }
 
@@ -274,12 +279,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
     stopImport() {
       quitting = true
       if (!importing) return undefined
-      const { worker } = importing
+      const { end } = importing
       const timeout = new Promise<void>((resolve) => setTimeout(resolve, QUIT_TIMEOUT_MS))
-      return Promise.race([cancelImport(), timeout]).then(() => {
-        worker.kill()
-        importing = undefined
-      })
+      return Promise.race([cancelImport(), timeout]).then(end)
     }
   }
 }

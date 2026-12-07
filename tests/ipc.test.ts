@@ -46,7 +46,8 @@ const electron = vi.hoisted(() => ({
   fork: undefined as unknown as (path: string, args: string[]) => unknown,
   dialog: { showSaveDialog: vi.fn(), showOpenDialog: vi.fn() },
   clipboard: { writeText: vi.fn() },
-  shell: { openExternal: vi.fn() }
+  shell: { openExternal: vi.fn() },
+  powerSaveBlocker: { start: vi.fn(() => 7), stop: vi.fn() }
 }))
 vi.mock('node:fs/promises', { spy: true })
 vi.mock('electron', () => ({
@@ -287,6 +288,23 @@ describe('import', () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(dump))
   })
 
+  it.each<[string, (importer: FakeProcess, run: Awaited<ReturnType<FakeProcess['next']>>) => void]>([
+    ['done', (_, run) => run.answer({ status: 'done', stats })],
+    ['cancelled', (_, run) => run.answer({ status: 'cancelled', stats })],
+    ['error', (_, run) => run.answer({ status: 'error', code: 'bad-archive', detail: '' })],
+    ['a failed call', (_, run) => run.fail()],
+    ['a crash', (importer) => importer.emit('exit', 9)]
+  ])('keeps the computer awake until the end: %s', async (_, end) => {
+    const started = call('startImport', dump, false)
+    const importer = await child('importer-process')
+    const run = await importer.next('run')
+    expect(electron.powerSaveBlocker.start.mock.calls).toEqual([['prevent-app-suspension']])
+    expect(electron.powerSaveBlocker.stop).not.toHaveBeenCalled()
+    end(importer, run)
+    await started
+    expect(electron.powerSaveBlocker.stop.mock.calls).toEqual([[7]])
+  })
+
   it('stops for quitting, and refuses a new one', async () => {
     const started = call('startImport', dump, false)
     const importer = await child('importer-process')
@@ -312,6 +330,7 @@ describe('import', () => {
     await vi.advanceTimersByTimeAsync(15_000)
     await stopped
     expect(importer.killed).toBe(true)
+    expect(electron.powerSaveBlocker.stop.mock.calls).toEqual([[7]])
     expect(background.stopImport()).toBeUndefined()
   })
 })
