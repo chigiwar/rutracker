@@ -80,7 +80,7 @@ describe('BBCode', () => {
       { tag: 'spoiler', param: '', children: [{ tag: 'align', param: 'center', children: ['a'] }] }, 'bc'
     ])
     expect(html('[list][b][*]a[*]c[/b][/list]')).toContain('<li>a</li><li>c</li></ul>')
-    expect(text('[*]a [font=serif1]b')).toBe('• a b')
+    expect(text('[*]a [font=serif1][size=15]b[/color][/size][color=red]')).toBe('• a b')
     expect(text('[code][*][font=x][/code]')).toBe('[*][font=x]')
   })
 

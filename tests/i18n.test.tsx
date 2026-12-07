@@ -36,13 +36,13 @@ describe('createI18n', () => {
 
   it('picks plural forms', () => {
     expect([1, 2, 5, 11, 21, 104].map((n) => ru.t('releases', { count: n }))).toEqual([
-      '1 релиз', '2 релиза', '5 релизов', '11 релизов', '21 релиз', '104 релиза'
+      '1 раздача', '2 раздачи', '5 раздач', '11 раздач', '21 раздача', '104 раздачи'
     ])
     expect([1, 2].map((n) => en.t('releases', { count: n }))).toEqual(['1 release', '2 releases'])
   })
 
   it('formats numbers and sizes for the chosen language', () => {
-    expect(plain(ru.t('releases', { count: 2872683 }))).toBe('2 872 683 релиза')
+    expect(plain(ru.t('releases', { count: 2872683 }))).toBe('2 872 683 раздачи')
     expect(en.t('releases', { count: 2872683 })).toBe('2,872,683 releases')
     expect(plain(ru.size(5.1 * 1024 ** 3))).toBe('5,1 ГБ')
     expect(plain(en.size(5.1 * 1024 ** 3))).toBe('5.1 GB')

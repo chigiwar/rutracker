@@ -10,8 +10,8 @@ const MAX_ELEMENTS = 20_000
 
 const BLOCK = new Set(['spoiler', 'list', '*', 'quote', 'code', 'pre', 'align', 'box', 'hr'])
 const KNOWN = new Set(['b', 'i', 'u', 's', 'size', 'color', 'font', 'url', 'img', 'br', ...BLOCK])
-// Says nothing to the reader when it is left open, which is common.
-const LAYOUT = new Set(['font', 'align', 'box'])
+// Says nothing to the reader when its other half is missing, which is common.
+const LAYOUT = new Set(['font', 'size', 'color', 'align', 'box'])
 const VOID = new Set(['hr', 'br'])
 
 // A parameter has no quotes inside quotes and no brackets otherwise, so every match attempt stops soon.

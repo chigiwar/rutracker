@@ -92,7 +92,7 @@ function withoutPaths(outcome: ImportOutcome): ImportOutcome {
 }
 
 /** Handles `window.api` for the window that `getWindow` returns. */
-export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport(): Promise<void> | undefined } {
+export function registerIpc(getWindow: () => BrowserWindow | null): { isImporting(): boolean; stopImport(): Promise<void> | undefined } {
   const dbPath = join(app.getPath('userData'), 'rutracker.db')
   const query = new Background<QueryMethods>('query-process', [dbPath])
   const torrents = new Background<TorrentMethods>('torrent-process')
@@ -269,6 +269,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
   }
 
   return {
+    isImporting: () => importing !== undefined,
     /** For quitting: no import can start any more. Returns undefined if none is running. */
     stopImport() {
       quitting = true

@@ -1,7 +1,7 @@
 import { memo, type Ref } from 'react'
 import type { ReleaseRow } from '../../shared/types.ts'
 import { useI18n } from '../i18n.ts'
-import { type Query, type ResultsSnapshot, splitTitle } from '../state.ts'
+import { type Query, type ResultsSnapshot, rowTitle } from '../state.ts'
 import { type ListHandle, VirtualList } from './VirtualList.tsx'
 
 const ROW_HEIGHT = 46
@@ -11,7 +11,7 @@ type RowProps = { row: ReleaseRow | undefined; index: number; total: number; sel
 const Row = memo(function Row({ row, index, total, selected, onSelect }: RowProps) {
   const i18n = useI18n()
   if (!row) return <div className="row loading" aria-hidden="true"><i /><i /></div>
-  const { name, rest } = splitTitle(row.title)
+  const { name, rest } = rowTitle(row)
   return (
     <div
       id={`row-${index}`} role="option" aria-selected={selected} aria-posinset={index + 1} aria-setsize={total}

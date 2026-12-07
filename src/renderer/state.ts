@@ -136,9 +136,22 @@ export class Results {
   }
 }
 
+// A year that ends a music title, as in `Artist - Album - 2005, FLAC`. In `Автор - 1984 [PDF]` it is the work.
+const YEAR = String.raw`(?:19|20)\d\d(?:\s?[-–]\s?\d{2,4})?(?=\s?(?:[,(]|$|MP3|FLAC|APE))`
+const WORK = new RegExp(String.raw`\s[-–—]\s(?!${YEAR})`)
+// A bracket next to a dash belongs to the name: `Artist - (2001) Album`, `Artist (Имя) - Album`.
+const CUT = new RegExp(String.raw`\s\/|\/\s|\s\[|(?<![-–—])\s\((?![^()]*\)\s[-–—]\s(?!${YEAR}))|\s[-–—]\s(?=${YEAR})`, 'g')
+const FILM = /\)\s\[[^[\]]*(?:rip|dvd|web|hdtv|remux|blu-?ray|telecine|telesync|screener)/i
+
+function findCut(text: string, from: number): number {
+  CUT.lastIndex = from
+  return CUT.exec(text)?.index ?? text.length
+}
+
 /**
- * Titles look like `Название / Original (Режиссёр) [2005, жанр, HDTVRip]` or `(Жанр) Artist - Album - 2005, FLAC`.
- * The name goes on the first line of a row, everything else on the second one.
+ * Titles look like `Название / Original (Режиссёр) [2005, жанр, HDTVRip]`, `(Жанр) Artist - Album - 2005, FLAC`
+ * or `Author / Автор - Work / Книга [2010, PDF]`. The name, with the work if there is an author, goes on
+ * the first line of a row, everything else on the second one.
  */
 export function splitTitle(title: string): { name: string; rest: string } {
   let start = 0
@@ -150,13 +163,22 @@ export function splitTitle(title: string): { name: string; rest: string } {
   }
   const before = title.slice(0, start).trim()
   const body = title.slice(start)
-  // A bracket next to a dash belongs to the name: `Artist - (2001) Album`, `Artist (Имя) - Album`.
-  const cut = /\s\/|\/\s|\s\[|(?<![-–—])\s\((?![^()]*\)\s[-–—]\s(?!(?:19|20)\d\d\b))|\s[-–—]\s(?=(?:19|20)\d\d\b)/.exec(body)
-  const name = (cut ? body.slice(0, cut.index) : body).trim()
+  let cut = findCut(body, 0)
+  if (!WORK.test(body.slice(0, cut)) && !FILM.test(body)) {
+    // So far it can be only an author. Dashes inside brackets do not count.
+    const bracket = body.indexOf(' [')
+    const head = (bracket < 0 ? body : body.slice(0, bracket + 2)).replace(/\([^()]*\)/g, (group) => `(${'_'.repeat(group.length - 2)})`)
+    const work = head.slice(cut).search(WORK)
+    if (work >= 0) cut = findCut(body, cut + work + 3)
+  }
+  const name = body.slice(0, cut).trim()
   if (!name) return { name: title, rest: '' }
-  const after = cut ? body.slice(cut.index).replace(/^\s?[/–—-]/, '').trim() : ''
+  const after = body.slice(cut).replace(/^\s?[/–—-]/, '').trim()
   return { name, rest: [before, after].filter(Boolean).join(' ') }
 }
+
+/** The two lines of a row. Deleted releases get a label, so the mark in their title is left out. */
+export const rowTitle = ({ title, deleted }: ReleaseRow) => splitTitle(deleted ? title.replace(/^\[УДАЛЕНО\]\s*(?=\S)/i, '') : title)
 
 export type FileRow = { node: FileNode; depth: number }
 

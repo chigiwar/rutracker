@@ -291,12 +291,14 @@ describe('import', () => {
     const started = call('startImport', dump, false)
     const importer = await child('importer-process')
     const run = await importer.next('run')
+    expect(background.isImporting()).toBe(true)
     const stopped = background.stopImport()
     expect(stopped).toBeInstanceOf(Promise)
     await importer.next('cancel')
     run.answer({ status: 'cancelled', stats })
     await stopped
     await started
+    expect(background.isImporting()).toBe(false)
     expect(background.stopImport()).toBeUndefined()
     expect(await call('startImport', dump, false)).toEqual({ error: 'busy' })
   })

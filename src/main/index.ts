@@ -5,6 +5,8 @@ import { setMenu } from './menu.ts'
 
 let mainWindow: BrowserWindow | null = null
 
+let isImporting = () => false
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -24,6 +26,15 @@ function createWindow(): void {
   })
 
   mainWindow = win
+  // On macOS the app goes on without a window. During an import the window is only hidden, because the
+  // page is what knows how the import ends.
+  win.on('close', (event) => {
+    if (process.platform !== 'darwin' || !isImporting()) return
+    event.preventDefault()
+    if (!win.isFullScreen()) return win.hide()
+    win.once('leave-full-screen', () => win.hide()) // hiding it earlier leaves a black screen
+    win.setFullScreen(false)
+  })
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
   })
@@ -51,9 +62,10 @@ function start(): void {
   })
 
   void app.whenReady().then(() => {
-    const { stopImport } = registerIpc(() => mainWindow)
+    const background = registerIpc(() => mainWindow)
+    isImporting = background.isImporting
     app.on('before-quit', (event) => {
-      const stopped = stopImport()
+      const stopped = background.stopImport()
       if (!stopped) return
       event.preventDefault()
       void stopped.then(() => app.quit())
@@ -61,9 +73,7 @@ function start(): void {
 
     setMenu()
     createWindow()
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
-    })
+    app.on('activate', showWindow)
   })
 }
 

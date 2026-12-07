@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromScroll, scrollRange, toScroll } from '../src/renderer/components/VirtualList.tsx'
-import { defaultDir, flattenFiles, type Query, Results, splitTitle, timeLeft, validSort } from '../src/renderer/state.ts'
+import { defaultDir, flattenFiles, type Query, Results, rowTitle, splitTitle, timeLeft, validSort } from '../src/renderer/state.ts'
 import type { SearchParams, SearchResult } from '../src/shared/types.ts'
 
 const query = (text: string): Query => ({ text, scope: 'title', forumIds: [], includeDeleted: false, sort: 'date', dir: 'desc' })
@@ -118,6 +118,16 @@ describe('splitTitle', () => {
     ['Давид-Бек (Амо Бек-Назаров) [1943, DVDRip]', 'Давид-Бек', '(Амо Бек-Назаров) [1943, DVDRip]'],
     ['(Blues) Johnny Winter - (2001) 38-32-29 Blues - 2001, FLAC (image + .cue)', 'Johnny Winter - (2001) 38-32-29 Blues', '(Blues) 2001, FLAC (image + .cue)'],
     ['[TR24] Riis (Bjorn) - Lifandi (Live) - 2026 (Rock)', 'Riis (Bjorn) - Lifandi', '[TR24] (Live) - 2026 (Rock)'],
+    ['Sabatini Rafael / Сабатини Рафаэль - Captain Blood / Одиссея капитана Блада [2010, EPUB, DEU]', 'Sabatini Rafael / Сабатини Рафаэль - Captain Blood', 'Одиссея капитана Блада [2010, EPUB, DEU]'],
+    ['[английский] Whates, Ian (ed) - 2001: An Odyssey in Words / Уэйтс, Йен (ред) - Одиссея [2018, EPUB]', 'Whates, Ian (ed) - 2001: An Odyssey in Words', '[английский] Уэйтс, Йен (ред) - Одиссея [2018, EPUB]'],
+    ['[Английский] Eames Nicholas / Имз Николас - The Band / Банда [Jeff Harding, 2017-2018, MP3, 64 kbps]', 'Eames Nicholas / Имз Николас - The Band', '[Английский] Банда [Jeff Harding, 2017-2018, MP3, 64 kbps]'],
+    ['Джордж Оруэлл / George Orwell - 1984 [2010, PDF]', 'Джордж Оруэлл / George Orwell - 1984', '[2010, PDF]'],
+    ['(Smooth Jazz) Keiko Matsui - 1999 - Live, APE - 1999, APE (image + .cue)', 'Keiko Matsui - 1999 - Live, APE', '(Smooth Jazz) 1999, APE (image + .cue)'],
+    ['(Soundtrack) Бегущий по лезвию / Blade Runner - 1982, APE (image + .cue)', 'Бегущий по лезвию', '(Soundtrack) Blade Runner - 1982, APE (image + .cue)'],
+    ['(Score) [CD] Приключения Одиссея / Ulisse (Reissue) (by Cicognini) - 1992 (1954), FLAC', 'Приключения Одиссея', '(Score) [CD] Ulisse (Reissue) (by Cicognini) - 1992 (1954), FLAC'],
+    ['(French rap) Arsenik - Discography (group) - 1998-2007, MP3 320kbps', 'Arsenik - Discography', '(French rap) (group) - 1998-2007, MP3 320kbps'],
+    ['Ребёнок убийца / Дитя - убийца / Killer Kid (Жилль Де Мэтр) [1994, драма, DVD5] MVO', 'Ребёнок убийца', 'Дитя - убийца / Killer Kid (Жилль Де Мэтр) [1994, драма, DVD5] MVO'],
+    ['Карл Май - Желтый дьявол / Karl May - Der Schut (Роберт Сьодмак) [1964, DVD9]', 'Карл Май - Желтый дьявол', 'Karl May - Der Schut (Роберт Сьодмак) [1964, DVD9]'],
     ['[Windows Mobile] Acrobat Reader for Pocket PC', 'Acrobat Reader for Pocket PC', '[Windows Mobile]'],
     ['Ремонтируем Святогор', 'Ремонтируем Святогор', ''],
     ['[2005]', '[2005]', ''],
@@ -125,9 +135,15 @@ describe('splitTitle', () => {
   ])('%s', (title, name, rest) => {
     expect(splitTitle(title)).toEqual({ name, rest })
   })
+  it('leaves the deleted mark out only where the label replaces it', () => {
+    const row = { id: 1, title: '[УДАЛЕНО] (Psy) Zorak - Space Odyssey - 2023, FLAC', unixts: 0, size: 0, forumId: 1, deleted: true }
+    expect(rowTitle(row)).toEqual({ name: 'Zorak - Space Odyssey', rest: '(Psy) 2023, FLAC' })
+    expect(rowTitle({ ...row, deleted: false }).rest).toBe('[УДАЛЕНО] (Psy) 2023, FLAC')
+    expect(rowTitle({ ...row, title: '[УДАЛЕНО]' }).name).toBe('[УДАЛЕНО]')
+  })
   it('is fast on hostile titles', () => {
     const started = performance.now()
-    for (const part of ['(', '[', '(a) ', ' - ', ' ', ' (']) splitTitle(part.repeat(100_000))
+    for (const part of ['(', '[', '(a) ', ' - ', ' ', ' (', ' / ', ') [', ' - 2005']) splitTitle(part.repeat(100_000))
     expect(performance.now() - started).toBeLessThan(1000)
   })
 })
