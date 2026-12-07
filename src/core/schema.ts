@@ -12,6 +12,7 @@ CREATE TABLE body(id INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE INDEX release_date ON release(unixts, id, forum_id, deleted);
 CREATE INDEX release_size ON release(size, id, forum_id, deleted);
 CREATE INDEX release_name ON release(name_key, id, forum_id, deleted);
+CREATE INDEX release_forum ON release(forum_id, deleted, unixts, size, name_key);
 CREATE INDEX release_hit ON release(id, unixts, size, name_key, forum_id, deleted);
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE VIRTUAL TABLE fts USING fts5(t, c, content='', contentless_delete=1, detail=full, tokenize='unicode61 remove_diacritics 2');
