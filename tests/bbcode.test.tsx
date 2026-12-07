@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BBCode, countImages, parseBBCode, safeUrl } from '../src/renderer/bbcode.tsx'
+import { INDEX_TAGS } from '../src/shared/bbcode.ts'
 
 const html = (source: string) => renderToStaticMarkup(<BBCode source={source} onCopyLink={() => {}} />)
 const text = (source: string) => html(source).replace(/<[^>]*>/g, '')
@@ -66,6 +67,24 @@ describe('BBCode', () => {
   })
 
   it.each(['[foo]a[/foo]', '[b]a', 'a[/b]', '[b a]x', '[', ']', '[]', '[i Want Magic #04]', '[b=[b=[b='])('leaves %j as text', (source) => {
+    expect(text(source)).toBe(source)
+  })
+
+  it.each(INDEX_TAGS.filter((tag) => tag !== 'code'))('knows [%s], which the search index leaves out', (tag) => {
+    expect(text(`a[${tag}]b[/${tag}]c`)).not.toMatch(/[[\]]/)
+  })
+
+  it('renders alignment, tables and other rare tags simply', () => {
+    expect(html('[center]a[/center]')).toContain('<div style="text-align:center">a</div>')
+    expect(html('[right]a[/right]')).toContain('<div style="text-align:right">a</div>')
+    expect(html('H[sub]2[/sub]O x[sup]2[/sup]')).toContain('H<sub>2</sub>O x<sup>2</sup>')
+    expect(html('[table]\n[tr][td]a[/td][td]b[/td][/tr]\n[tr][th]c[/th][/tr]\n[/table]')).toContain('<div><div>a b </div><div>c </div></div>')
+    expect(html('[youtube]https://youtu.be/x[/youtube]')).toContain('title="https://youtu.be/x"')
+    expect(text('a[/center]')).toBe('a')
+  })
+
+  // All of these are in the dump.
+  it.each(['5000Kbps [Video]', 'x - 1[SUB].avi', '[TV] + [SP]', 'piano [right], piano [left]', 'GunPower [TD]V-47'])('leaves the label in %j', (source) => {
     expect(text(source)).toBe(source)
   })
 

@@ -1,15 +1,12 @@
 import { newStemmer } from 'snowball-stemmers'
+import { INDEX_TAGS } from '../shared/bbcode.ts'
 
 // Every import worker has its own cache, so this is paid several times over.
 const CACHE_LIMIT = 200_000
 // Longest tag we will look at; a '[' with no ']' within this many characters is plain text.
 const MAX_TAG_LENGTH = 300
 
-const KNOWN_TAGS = new Set([
-  'b', 'i', 'u', 's', 'url', 'img', 'quote', 'code', 'list', '*', 'size', 'color', 'font',
-  'align', 'center', 'left', 'right', 'spoiler', 'hr', 'br', 'table', 'tr', 'td', 'th',
-  'youtube', 'email', 'hide', 'sp', 'pre', 'sub', 'sup', 'post', 'attach', 'video', 'li'
-])
+const KNOWN_TAGS = new Set(INDEX_TAGS)
 
 const isTagNameChar = (c: number): boolean =>
   (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 42 || c === 95

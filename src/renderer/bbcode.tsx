@@ -1,4 +1,5 @@
 import { createContext, memo, type CSSProperties, type ReactNode, useContext, useMemo, useState } from 'react'
+import { INDEX_TAGS } from '../shared/bbcode.ts'
 import { useI18n } from './i18n.ts'
 
 export type BBNode = string | BBElement
@@ -8,10 +9,11 @@ export type BBElement = { tag: string; param: string; children: BBNode[] }
 const MAX_DEPTH = 40
 const MAX_ELEMENTS = 20_000
 
-const BLOCK = new Set(['spoiler', 'list', '*', 'quote', 'code', 'pre', 'align', 'box', 'hr'])
-const KNOWN = new Set(['b', 'i', 'u', 's', 'size', 'color', 'font', 'url', 'img', 'br', ...BLOCK])
-// Says nothing to the reader when its other half is missing, which is common.
-const LAYOUT = new Set(['font', 'size', 'color', 'align', 'box'])
+const BLOCK = new Set(['spoiler', 'list', '*', 'quote', 'code', 'pre', 'align', 'center', 'left', 'right', 'table', 'tr', 'li', 'box', 'hr'])
+const KNOWN = new Set([...INDEX_TAGS, ...BLOCK])
+// Says nothing to the reader when its other half is missing, which is common. Others stay text: a lone
+// [Video], [SUB], [SP] or [left] is a label, not a tag.
+const LAYOUT = new Set(['font', 'size', 'color', 'align', 'center', 'box'])
 const VOID = new Set(['hr', 'br'])
 
 // A parameter has no quotes inside quotes and no brackets otherwise, so every match attempt stops soon.
@@ -244,6 +246,7 @@ function renderElement(element: BBElement): ReactNode {
     case 's': return <s>{inside()}</s>
     case 'size': return /^\d{1,3}$/.test(param) ? <span style={{ fontSize: `${Math.min(15, Math.max(11, Number(param)))}px` }}>{inside()}</span> : inside()
     case 'color': return /^(#[\da-f]{3}|#[\da-f]{6}|[a-z]{3,20})$/i.test(param) ? <span className="bb-color" style={{ '--c': param } as CSSProperties}>{inside()}</span> : inside()
+    case 'youtube':
     case 'url': {
       const url = safeUrl(param || innerText(element))
       return url ? <Link url={url}>{inside()}</Link> : inside()
@@ -259,6 +262,16 @@ function renderElement(element: BBElement): ReactNode {
     case 'code':
     case 'pre': return <pre>{inside()}</pre>
     case 'align': return /^(center|right)$/i.test(param) ? <div style={{ textAlign: param.toLowerCase() as 'center' | 'right' }}>{inside()}</div> : <div>{inside()}</div>
+    case 'center':
+    case 'right': return <div style={{ textAlign: tag }}>{inside()}</div>
+    case 'left':
+    case 'table':
+    case 'tr': return <div>{inside()}</div>
+    case 'td':
+    case 'th': return <>{inside()} </>
+    case 'li': return <div>• {inside()}</div>
+    case 'sub': return <sub>{inside()}</sub>
+    case 'sup': return <sup>{inside()}</sup>
     case 'box': return <div className="bb-box">{inside()}</div>
     case 'hr': return <hr />
     default: return inside()
