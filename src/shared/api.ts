@@ -1,0 +1,44 @@
+import type { CategoryNode, DbInfo, ImportOutcome, ImportProgress, ReleaseDetails, SearchParams, SearchResult } from './types.ts'
+
+export type SaveTorrentResult = 'saved' | 'cancelled' | 'timeout' | 'error'
+
+/** `window.api`. A rejected promise carries an Error whose message is one of `ApiErrorCode`. */
+export type Api = {
+  search(p: SearchParams): Promise<SearchResult>
+  details(id: number): Promise<ReleaseDetails | null>
+  categories(includeDeleted: boolean): Promise<CategoryNode[]>
+  info(): Promise<DbInfo>
+  pickDump(): Promise<string | null>
+  /** Rejects with `busy` while an import runs and with `not-a-file` if the path is not a regular file. */
+  startImport(path: string, allowOlder: boolean): Promise<ImportOutcome>
+  /** Resolves once the import has stopped. */
+  cancelImport(): Promise<void>
+  /** Returns a function that removes the listener. */
+  onImportProgress(cb: (p: ImportProgress) => void): () => void
+  copyMagnet(id: number): Promise<void>
+  /** Rejects with `busy` while the same release is being saved. */
+  saveTorrent(id: number): Promise<SaveTorrentResult>
+  /** Resolves once the save has ended. */
+  cancelTorrent(id: number): Promise<void>
+  openTopic(id: number): Promise<void>
+  /** Path of a dropped file; empty if the File is not from disk. */
+  pathForFile(file: File): string
+}
+
+export type ApiErrorCode = 'bad-argument' | 'busy' | 'not-a-file' | 'not-found' | 'forbidden' | 'failed'
+
+/** The methods that main handles, each on the channel `api:<name>`. */
+export const API_METHODS = [
+  'search', 'details', 'categories', 'info', 'pickDump', 'startImport', 'cancelImport', 'copyMagnet', 'saveTorrent', 'cancelTorrent', 'openTopic'
+] as const satisfies (keyof Api)[]
+export type ApiMethod = (typeof API_METHODS)[number]
+export type ApiReply = { value: unknown } | { error: ApiErrorCode }
+
+export const channel = (method: ApiMethod) => `api:${method}`
+export const PROGRESS_CHANNEL = 'api:import-progress'
+
+declare global {
+  interface Window {
+    api: Api
+  }
+}

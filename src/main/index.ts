@@ -1,5 +1,8 @@
 import { join } from 'node:path'
 import { BrowserWindow, app } from 'electron'
+import { registerIpc } from './ipc.ts'
+
+let mainWindow: BrowserWindow | null = null
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -16,6 +19,11 @@ function createWindow(): void {
     }
   })
 
+  mainWindow = win
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+  })
+
   win.once('ready-to-show', () => win.show())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -26,6 +34,14 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  const { stopImport } = registerIpc(() => mainWindow)
+  app.on('before-quit', (event) => {
+    const stopped = stopImport()
+    if (!stopped) return
+    event.preventDefault()
+    void stopped.then(() => app.quit())
+  })
+
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

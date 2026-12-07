@@ -5,15 +5,22 @@ import { defineConfig } from 'electron-vite'
 const alias = { '@shared': resolve('src/shared'), '@core': resolve('src/core') }
 
 // Main-process code and the sandboxed preload are emitted as CommonJS
-// (sandboxed preloads cannot be ES modules). To add a utility process or a worker
-// thread later, add another entry to `build.rollupOptions.input` of `main`.
-// Chunks stay next to the entries because importer.ts finds prepare-worker.js relative to itself.
+// (sandboxed preloads cannot be ES modules). Each utility process and worker thread is an entry of
+// its own. Chunks stay next to the entries because files there find each other by relative path.
 const cjs = { output: { format: 'cjs' as const, entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' } }
+
+const mainEntries = {
+  index: resolve('src/main/index.ts'),
+  'query-process': resolve('src/main/query-process.ts'),
+  'importer-process': resolve('src/main/importer-process.ts'),
+  'torrent-process': resolve('src/main/torrent-process.ts'),
+  'prepare-worker': resolve('src/core/prepare-worker.ts')
+}
 
 export default defineConfig({
   main: {
     resolve: { alias },
-    build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), 'prepare-worker': resolve('src/core/prepare-worker.ts') }, ...cjs } }
+    build: { rollupOptions: { input: mainEntries, ...cjs } }
   },
   preload: {
     resolve: { alias },

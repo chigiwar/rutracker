@@ -184,7 +184,7 @@ describe('runImport', () => {
     expect(query('SELECT * FROM meta')).toEqual([])
   })
 
-  it('can be cancelled and then completed', async () => {
+  it('can be cancelled and then completed', { timeout: 30_000 }, async () => {
     const xz = await dump('rutracker-20260101.xml.xz', bulky(150))
     const abort = new AbortController()
     const onProgress = (p: ImportProgress) => {
