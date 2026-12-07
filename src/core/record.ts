@@ -1,5 +1,5 @@
 import { SaxesParser } from 'saxes'
-import type { FileNode, ParsedRelease } from '../shared/types'
+import type { FileNode, ParsedRelease } from '../shared/types.ts'
 
 // Characters XML 1.0 forbids; the dump's descriptions occasionally contain them.
 // eslint-disable-next-line no-control-regex
