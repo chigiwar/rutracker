@@ -4,6 +4,7 @@ export type SaveTorrentResult = 'saved' | 'cancelled' | 'timeout' | 'error'
 
 /** `window.api`. A rejected promise carries an Error whose message is one of `ApiErrorCode`. */
 export type Api = {
+  /** One search runs and one waits. A newer one replaces the waiting one, which rejects with `superseded`. */
   search(p: SearchParams): Promise<SearchResult>
   details(id: number): Promise<ReleaseDetails | null>
   categories(includeDeleted: boolean): Promise<CategoryNode[]>
@@ -25,7 +26,10 @@ export type Api = {
   pathForFile(file: File): string
 }
 
-export type ApiErrorCode = 'bad-argument' | 'busy' | 'not-a-file' | 'not-found' | 'forbidden' | 'failed'
+export type ApiErrorCode = 'bad-argument' | 'busy' | 'not-a-file' | 'not-found' | 'forbidden' | 'superseded' | 'failed'
+
+/** Whether a search was dropped for a newer one. */
+export const isSuperseded = (e: unknown) => e instanceof Error && e.message === ('superseded' satisfies ApiErrorCode)
 
 /** The methods that main handles, each on the channel `api:<name>`. */
 export const API_METHODS = [

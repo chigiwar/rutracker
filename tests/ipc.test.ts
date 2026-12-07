@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerIpc, torrentFileName } from '../src/main/ipc'
-import type { ApiMethod, ApiReply } from '../src/shared/api'
+import { type ApiMethod, type ApiReply, isSuperseded } from '../src/shared/api'
 
 type Call = { id: number; method: string; args: unknown[] }
 
@@ -156,6 +156,46 @@ describe('queries', () => {
     expect(restarted).not.toBe(query)
     ;(await restarted.next('details')).answer(null)
     expect(await again).toEqual({ value: null })
+  })
+})
+
+describe('search queue', () => {
+  const search = (text: string) => call('search', { ...params, text })
+  const sent = (query: FakeProcess) => query.calls.map((c) => (c.method === 'search' ? (c.args[0] as typeof params).text : c.method))
+
+  it('keeps one search running and only the newest waiting, and drops nothing else', async () => {
+    const [a, b, details, categories, info, copied, c] = [search('a'), search('b'), call('details', 1), call('categories', true), call('info'), call('copyMagnet', 1), search('c')]
+    expect(await b).toEqual({ error: 'superseded' })
+    const query = await child('query-process')
+    expect(sent(query)).toEqual(['a', 'details', 'categories', 'info', 'magnet'])
+    for (const method of ['details', 'categories', 'info', 'magnet']) (await query.next(method)).answer({ magnet: 'm' })
+    for (const reply of [details, categories, info, copied]) expect(await reply).toHaveProperty('value')
+    expect(sent(query)).toEqual(['a'])
+
+    ;(await query.next('search')).answer(1)
+    expect(await a).toEqual({ value: 1 })
+    const d = search('d')
+    await vi.waitFor(() => expect(sent(query)).toEqual(['c']))
+    ;(await query.next('search')).answer(2)
+    expect(await c).toEqual({ value: 2 })
+    ;(await query.next('search')).answer(3)
+    expect(await d).toEqual({ value: 3 })
+  })
+
+  it('goes on with the waiting search after a crash', async () => {
+    const [a, b] = [search('a'), search('b')]
+    const query = await child('query-process')
+    query.emit('exit', 1)
+    expect(await a).toEqual({ error: 'failed' })
+    const restarted = await child('query-process')
+    expect(restarted).not.toBe(query)
+    ;(await restarted.next('search')).answer(1)
+    expect(await b).toEqual({ value: 1 })
+  })
+
+  it('has a recognisable error', () => {
+    expect(isSuperseded(new Error('superseded'))).toBe(true)
+    expect(isSuperseded(new Error('failed'))).toBe(false)
   })
 })
 

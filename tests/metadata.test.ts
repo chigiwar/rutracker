@@ -31,11 +31,13 @@ async function listen(server: Server): Promise<string> {
 }
 
 /** A peer on 127.0.0.1 that has the whole torrent and offers it; `log` lists what the client asks of it. */
-async function seeder(info: Buffer, hash = sha1(info)) {
+async function seeder(info: Buffer, hash = sha1(info), accepts: 'both' | 'plain' | 'encrypted' = 'both') {
   const log: string[] = []
   const closed = Promise.withResolvers<void>()
   const server = createServer((socket) => {
-    const wire = new Wire('tcpIncoming', 1)
+    // Level 2 still takes a plaintext handshake, so that one is refused here.
+    const wire = new Wire('tcpIncoming', { plain: 0, both: 1, encrypted: 2 }[accepts])
+    if (accepts === 'encrypted') socket.once('data', (data) => data[0] === 19 && socket.destroy())
     socket.on('error', () => {})
     socket.on('close', () => closed.resolve())
     wire.on('error', () => {})
@@ -77,6 +79,14 @@ describe('fetchTorrentFile', () => {
     const peer = await seeder(info)
     const file = await fetchTorrentFile(magnetOf(peer.hash), 10_000, never, peer.options)
     expect(file).toEqual(Buffer.concat([Buffer.from('d4:info'), info, Buffer.from('e')]))
+  })
+
+  it.each(['plain', 'encrypted'] as const)('reaches a peer that accepts only %s connections', { timeout: 10_000 }, async (accepts) => {
+    const peer = await seeder(infoOf('file'), undefined, accepts)
+    const file = await fetchTorrentFile(magnetOf(peer.hash), 8000, never, peer.options)
+    expect(sha1(file.subarray('d4:info'.length, -1))).toBe(peer.hash)
+    await expectListening(1) // the seeder
+    expect(peer.log).toEqual(['handshake'])
   })
 
   it('finds peers through the tracker in the magnet', async () => {

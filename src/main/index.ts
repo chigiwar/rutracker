@@ -33,21 +33,35 @@ function createWindow(): void {
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
-app.whenReady().then(() => {
-  const { stopImport } = registerIpc(() => mainWindow)
-  app.on('before-quit', (event) => {
-    const stopped = stopImport()
-    if (!stopped) return
-    event.preventDefault()
-    void stopped.then(() => app.quit())
+function showWindow(): void {
+  if (!mainWindow) return createWindow()
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function start(): void {
+  app.on('second-instance', showWindow)
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
   })
 
-  createWindow()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
+  void app.whenReady().then(() => {
+    const { stopImport } = registerIpc(() => mainWindow)
+    app.on('before-quit', (event) => {
+      const stopped = stopImport()
+      if (!stopped) return
+      event.preventDefault()
+      void stopped.then(() => app.quit())
+    })
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+    createWindow()
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+}
+
+// Two copies would import into the same database. The first one gets `second-instance` instead.
+if (app.requestSingleInstanceLock()) start()
+else app.quit()

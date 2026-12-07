@@ -2,7 +2,7 @@ import { stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent, shell } from 'electron'
 import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, PROGRESS_CHANNEL, type SaveTorrentResult } from '../shared/api.ts'
-import type { ImportOutcome, SearchParams } from '../shared/types.ts'
+import type { ImportOutcome, SearchParams, SearchResult } from '../shared/types.ts'
 import type { ImporterMethods } from './importer-process.ts'
 import type { QueryMethods } from './query-process.ts'
 import { Background } from './rpc.ts'
@@ -100,10 +100,30 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
   const dbPath = join(app.getPath('userData'), 'rutracker.db')
   const query = new Background<QueryMethods>('query-process', [dbPath])
   const torrents = new Background<TorrentMethods>('torrent-process')
+  let searching = false
+  let waitingSearch: PromiseWithResolvers<void> | undefined
   let importing: { worker: Background<ImporterMethods>; finished: Promise<void> } | undefined
   let quitting = false
   const saves = new Map<number, { abort: AbortController; finished: Promise<unknown> }>()
   let lastDialog: Promise<unknown> = Promise.resolve()
+
+  /** Fast typing must not queue up slow searches, so only the newest one waits for the running one. */
+  async function search(p: SearchParams): Promise<SearchResult> {
+    if (searching) {
+      waitingSearch?.reject(new ApiError('superseded'))
+      waitingSearch = Promise.withResolvers()
+      await waitingSearch.promise
+    }
+    searching = true
+    try {
+      return await query.call('search', p)
+    } finally {
+      // `searching` stays true for the next one, so that no other search gets in before it.
+      if (waitingSearch) waitingSearch.resolve()
+      else searching = false
+      waitingSearch = undefined
+    }
+  }
 
   function runImport(xzPath: string, allowOlder: boolean): Promise<ImportOutcome> {
     if (importing || quitting) throw new ApiError('busy')
@@ -151,7 +171,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { stopImport
   }
 
   const handlers: { [K in ApiMethod]: (...args: unknown[]) => ReturnType<Api[K]> } = {
-    search: async (p) => query.call('search', searchParams(p)),
+    search: async (p) => search(searchParams(p)),
     details: async (id) => query.call('details', topicId(id)),
     categories: async (includeDeleted) => query.call('categories', boolean(includeDeleted)),
     info: () => query.call('info'),
