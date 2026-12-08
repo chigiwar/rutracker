@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { openDb } from '../core/schema.ts'
 import { Searcher } from '../core/search.ts'
+import { installSeed } from '../core/seed.ts'
 import type { WarmRequest } from '../core/warm-worker.ts'
 import type { SearchParams } from '../shared/types.ts'
 import { serve } from './rpc.ts'
@@ -25,6 +26,11 @@ function warmUp(): void {
 
 function searcher(): Searcher {
   if (!opened) {
+    try {
+      installSeed(join(process.resourcesPath, 'rutracker.db'), dbPath)
+    } catch (e) {
+      console.error('bundled database:', e) // the app still works with an empty one
+    }
     openDb(dbPath, 'rw').close() // creates the database on the first run
     opened = new Searcher(openDb(dbPath, 'ro'))
     warmUp()

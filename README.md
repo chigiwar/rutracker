@@ -29,6 +29,26 @@ npm run dist    # сборка программы в release/
 `npm run dist` собирает программу для Mac с процессором Apple:
 `release/mac-arm64/RuTracker Browser.app` и `.dmg` рядом. На Windows и Linux программа не проверялась.
 
+### Сборка с пустой и с заполненной базой
+
+```sh
+make app        # программа с пустой базой
+make dmg        # то же и .dmg
+make app-full   # программа с базой внутри, в release/full/
+make dmg-full   # то же и .dmg, около 14 ГБ
+```
+
+В полную сборку попадает база этой программы с вашего Mac. Другую задаёт `DB`:
+`make app-full DB=/путь/rutracker.db`. База с незаконченным импортом не подойдёт.
+
+При первом запуске полная сборка копирует базу в папку данных, дальше её можно обновлять как обычно.
+Если там уже есть раздачи, они остаются, а база из сборки не используется.
+
+- Первый запуск идёт 1,5–4 минуты, и окна всё это время нет: macOS проверяет все 18 ГБ. Дальше
+  программа открывается сразу.
+- Перенесите программу из `.dmg` в «Программы», а не запускайте прямо оттуда. Тогда копия базы не займёт
+  места, пока вы её не обновите.
+
 ### Если macOS не открывает программу
 
 Программа не подписана сертификатом Apple. Собранная на этом же Mac, она открывается сразу. Если она
@@ -84,7 +104,8 @@ xattr -dr com.apple.quarantine "/Applications/RuTracker Browser.app"
 ## Где лежит база
 
 `~/Library/Application Support/rutracker-browser/rutracker.db`, и рядом файлы `-wal` и `-shm`. Чтобы
-начать заново, закройте программу и удалите все три. Другую папку для данных задаёт ключ
+начать заново, закройте программу и удалите все три. Полная сборка после этого снова
+возьмёт базу, которая была в ней. Другую папку для данных задаёт ключ
 `--user-data-dir=/полный/путь`.
 
 ## Измерения
@@ -113,6 +134,9 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
 
 - **Run:** `npm install`, then `npm run dev`. **Package** (macOS, Apple silicon): `npm run dist`, the
   result is in `release/`. Windows and Linux are untested.
+- **Empty or filled:** `make app` / `make dmg` package the app with an empty database, `make app-full` /
+  `make dmg-full` with yours inside (`DB=<path>` for another). The first start of a filled build takes
+  1.5-4 minutes without a window, because macOS scans all 18 GB. It never replaces existing releases.
 - **Unsigned app:** if it was downloaded or copied from another Mac, try to open it once, then press
   "Open Anyway" in System Settings → Privacy & Security. Do this only if you trust the source.
 - **Import:** choose the `.xml.xz` or drop it on the window, no unpacking. The first import needs 25 GB

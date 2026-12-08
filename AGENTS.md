@@ -17,6 +17,9 @@ was run on macOS only; Windows and Linux are untested.
 - `npm run import -- <dump.xml.xz> <db> [--limit N]`: import without the app, with statistics
 - `npm run dist`: build, then package a macOS arm64 app and dmg into `release/` (`electron-builder.yml`).
   There is no certificate: `scripts/adhoc-sign.mjs` gives the app an ad-hoc signature
+- `make app`, `make dmg`: package with an empty database. `make app-full`, `make dmg-full [DB=<path>]`:
+  with a database in the app's `Resources`, which `src/core/seed.ts` copies to the data folder on the
+  first start. Copy databases with `cp -c`: Node cannot clone files on macOS
 
 Only packages that main-process code loads at run time belong in `dependencies`: these get packaged.
 To try the app without touching the real database, start it with `--user-data-dir=<absolute path>`.
