@@ -76,6 +76,22 @@ xattr -dr com.apple.quarantine "/Applications/RuTracker Browser.app"
 обновятся. Раздачи, которых в новом дампе нет, остаются в базе. Удалённые с RuTracker скрыты, их
 включает «Показывать удалённые». Дамп старее текущего программа импортирует только после подтверждения.
 
+То же самое без окна программы, в Терминале:
+
+```sh
+make import     # новая база с нуля, около 35 минут
+make update     # добавить новый дамп к текущей базе, быстрее
+```
+
+Обе команды берут самый новый `rutracker-ГГГГММДД.xml.xz` из «Загрузок». Другой файл:
+`make import DUMP=/путь/файл.xml.xz`.
+
+`make import` собирает базу рядом со старой и заменяет её только в конце, поэтому на это время нужно ещё
+25 ГБ. Искать в старой базе при этом можно, но для замены программу придётся закрыть: команда об этом
+напишет и подождёт. Не обновляйте в это время базу из программы: замена сотрёт это обновление. Раздач,
+которых нет в новом дампе, в новой базе не будет. Остановить можно через Ctrl+C, та же команда потом
+продолжит.
+
 Если обновление прервалось, в базе остаются и старые, и новые данные. Поиск работает, а под категориями
 написано, какой дамп импортирован не полностью. Выберите этот файл ещё раз, чтобы закончить. До этого
 любой дамп старее него, даже прежний, тоже потребует подтверждения.
@@ -141,6 +157,9 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
   "Open Anyway" in System Settings → Privacy & Security. Do this only if you trust the source.
 - **Import:** choose the `.xml.xz` or drop it on the window, no unpacking. The first import needs 25 GB
   of free space. "Update database" with a newer dump adds and updates releases.
+- **Import from the terminal:** `make import` makes a new database and replaces the old one when it is
+  complete; `make update` adds a dump to the current one. Both take the newest dump in `~/Downloads`, or
+  `DUMP=<path>`.
 - **Interrupted update:** search still works, and a note below the categories names the dump that is not
   fully imported. Choose that file again to finish. Until then, any older dump needs a confirmation.
 - **Search:** all words must match, in any form. `"words in quotes"` must be adjacent and in order. The

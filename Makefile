@@ -1,7 +1,9 @@
-# Packages for macOS on Apple silicon. `make` lists the targets.
+# The database, and packages for macOS on Apple silicon. `make` lists the targets.
 
-# The database for the filled builds. Another one: make app-full DB=/path/to/rutracker.db
+# The database to import into and to put into the filled builds: by default, the app's own.
 DB ?= $(HOME)/Library/Application Support/rutracker-browser/rutracker.db
+# The dump for `import` and `update`. Empty: the newest rutracker-YYYYMMDD.xml.xz in ~/Downloads.
+DUMP ?=
 
 NAME := RuTracker Browser
 VERSION := $(shell node -p "require('./package.json').version")
@@ -9,21 +11,32 @@ EMPTY_APP := release/mac-arm64/$(NAME).app
 FULL_APP := release/full/$(NAME).app
 FULL_DMG := release/$(NAME)-$(VERSION)-arm64-full.dmg
 
-.PHONY: help app dmg app-full dmg-full
+.PHONY: help import update app dmg app-full dmg-full
 # All of them write to out/ and release/.
 .NOTPARALLEL:
 
 help:
+	@echo "make import    new database from a dump, replaces the current one when it is complete"
+	@echo "make update    add a newer dump to the current database, faster"
 	@echo "make app       $(EMPTY_APP), empty database"
 	@echo "make dmg       the same and a .dmg"
 	@echo "make app-full  $(FULL_APP), with the database inside"
 	@echo "make dmg-full  the same and a .dmg"
-	@echo "Database for the full builds: $(DB)"
+	@echo "Dump: DUMP=<path>, or else the newest rutracker-YYYYMMDD.xml.xz in ~/Downloads"
+	@echo "Database: DB=<path>, or else the app's own"
 
 node_modules: package.json package-lock.json
 	npm install
 	test -d node_modules/electron/dist || node node_modules/electron/install.js
 	touch node_modules
+
+MAKE_DB = node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/make-db.ts "$(DB)" $(if $(DUMP),"$(DUMP)")
+
+import: node_modules
+	@$(MAKE_DB) --fresh
+
+update: node_modules
+	@$(MAKE_DB)
 
 app: node_modules
 	npm run build
