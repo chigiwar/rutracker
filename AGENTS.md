@@ -23,6 +23,9 @@ was run on macOS only; Windows and Linux are untested.
 - `make app`, `make dmg`: package with an empty database. `make app-full`, `make dmg-full [DB=<path>]`:
   with a database in the app's `Resources`, which `src/core/seed.ts` copies to the data folder on the
   first start. Copy databases with `cp -c`: Node cannot clone files on macOS
+- Linux: `npm run build && npx electron-builder --linux dir` gives `release/linux-unpacked/`. On Ubuntu
+  24.04+ Electron aborts with a `chrome-sandbox` error unless an AppArmor profile with `userns` covers
+  its binary (both `node_modules/electron/dist/electron` and the packaged one). Never use `--no-sandbox`
 
 Only packages that main-process code loads at run time belong in `dependencies`: these get packaged.
 To try the app without touching the real database, start it with `--user-data-dir=<absolute path>`.

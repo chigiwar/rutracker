@@ -15,7 +15,6 @@ files:
   # Browser builds, and prebuilt binaries for other systems.
   - '!node_modules/webtorrent/dist/**'
   - '!node_modules/node-liblzma/{src,scripts}/**'
-  - '!node_modules/node-liblzma/prebuilds/!(darwin-arm64)/**'
   - '!**/*.{map,d.ts,d.mts,d.cts,md}'
 asarUnpack:
   - '**/*.node'
@@ -28,6 +27,9 @@ npmRebuild: false
 # app the ad-hoc signature without which macOS does not start it on arm64.
 afterPack: scripts/adhoc-sign.mjs
 mac:
+  # Each platform keeps only its own node-liblzma prebuild.
+  files:
+    - '!node_modules/node-liblzma/prebuilds/!(darwin-arm64)/**'
   category: public.app-category.utilities
   icon: build/icon.png
   identity: null
@@ -36,3 +38,9 @@ mac:
       arch: arm64
     - target: dmg
       arch: arm64
+linux:
+  files:
+    - '!node_modules/node-liblzma/prebuilds/!(linux-x64)/**'
+  target:
+    - target: dir
+      arch: x64
