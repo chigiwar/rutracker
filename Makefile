@@ -1,8 +1,13 @@
 # The database, packages for macOS on Apple silicon, and the Linux build with its launcher. `make`
 # lists the targets.
 
-# The database to import into and to put into the filled builds: by default, the app's own.
+# The database to import into and to put into the filled builds: by default, the app's own, in
+# Electron's userData folder for this system.
+ifeq ($(shell uname -s),Darwin)
 DB ?= $(HOME)/Library/Application Support/rutracker-browser/rutracker.db
+else
+DB ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/rutracker-browser/rutracker.db
+endif
 # The dump for `import` and `update`. Empty: the newest rutracker-YYYYMMDD.xml.xz in ~/Downloads.
 DUMP ?=
 

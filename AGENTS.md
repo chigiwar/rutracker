@@ -17,7 +17,7 @@ was run on macOS only; Windows and Linux are untested.
 - `npm run import -- <dump.xml.xz> <db> [--limit N]`: import without the app, with statistics
 - `make import [DUMP=<path>] [DB=<path>]`: new database from a dump, swapped in when complete.
   `make update`: the same dump into the existing database. Both use `scripts/make-db.ts`; the default
-  `DB` is the user's real one
+  `DB` is the user's real one, in Electron's `userData` for macOS or Linux
 - `npm run dist`: build, then package a macOS arm64 app and dmg into `release/` (`electron-builder.yml`).
   There is no certificate: `scripts/adhoc-sign.mjs` gives the app an ad-hoc signature
 - `make app`, `make dmg`: package with an empty database. `make app-full`, `make dmg-full [DB=<path>]`:

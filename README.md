@@ -122,7 +122,8 @@ make update     # добавить новый дамп к текущей баз�
 
 ## Где лежит база
 
-`~/Library/Application Support/rutracker-browser/rutracker.db`, и рядом файлы `-wal` и `-shm`. Чтобы
+На Mac `~/Library/Application Support/rutracker-browser/rutracker.db`, на Linux
+`~/.config/rutracker-browser/rutracker.db`, и рядом файлы `-wal` и `-shm`. Чтобы
 начать заново, закройте программу и удалите все три. Полная сборка после этого снова
 возьмёт базу, которая была в ней. Другую папку для данных задаёт ключ
 `--user-data-dir=/полный/путь`.
@@ -164,7 +165,8 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
   of free space. "Update database" with a newer dump adds and updates releases.
 - **Import from the terminal:** `make import` makes a new database and replaces the old one when it is
   complete; `make update` adds a dump to the current one. Both take the newest dump in `~/Downloads`, or
-  `DUMP=<path>`.
+  `DUMP=<path>`, and write to the app's database (`~/Library/Application Support/rutracker-browser/`
+  on macOS, `~/.config/rutracker-browser/` on Linux), or `DB=<path>`.
 - **Interrupted update:** search still works, and a note below the categories names the dump that is not
   fully imported. Choose that file again to finish. Until then, any older dump needs a confirmation.
 - **Search:** all words must match, in any form. `"words in quotes"` must be adjacent and in order. The
