@@ -26,6 +26,8 @@ was run on macOS only; Windows and Linux are untested.
 - Linux: `npm run build && npx electron-builder --linux dir` gives `release/linux-unpacked/`. On Ubuntu
   24.04+ Electron aborts with a `chrome-sandbox` error unless an AppArmor profile with `userns` covers
   its binary (both `node_modules/electron/dist/electron` and the packaged one). Never use `--no-sandbox`
+- `make linux`: the same build. `make linux-install`: a launcher for it in the app menu, on the desktop and
+  in the GNOME dock; `make linux-uninstall` removes it. The launcher runs `release/linux-unpacked/` in place
 
 Only packages that main-process code loads at run time belong in `dependencies`: these get packaged.
 To try the app without touching the real database, start it with `--user-data-dir=<absolute path>`.

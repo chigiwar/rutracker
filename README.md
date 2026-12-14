@@ -29,6 +29,9 @@ npm run dist    # сборка программы в release/
 `npm run dist` собирает программу для Mac с процессором Apple:
 `release/mac-arm64/RuTracker Browser.app` и `.dmg` рядом. На Windows и Linux программа не проверялась.
 
+На Linux `make linux` собирает программу в `release/linux-unpacked/`, а `make linux-install` добавляет её
+ярлык в меню приложений, на рабочий стол и в панель GNOME. `make linux-uninstall` убирает ярлык.
+
 ### Сборка с пустой и с заполненной базой
 
 ```sh
@@ -150,6 +153,8 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
 
 - **Run:** `npm install`, then `npm run dev`. **Package** (macOS, Apple silicon): `npm run dist`, the
   result is in `release/`. Windows and Linux are untested.
+- **Linux:** `make linux` builds `release/linux-unpacked/`, `make linux-install` adds a launcher to the app
+  menu, the desktop and the GNOME dock, `make linux-uninstall` removes it.
 - **Empty or filled:** `make app` / `make dmg` package the app with an empty database, `make app-full` /
   `make dmg-full` with yours inside (`DB=<path>` for another). The first start of a filled build takes
   1.5-4 minutes without a window, because macOS scans all 18 GB. It never replaces existing releases.
