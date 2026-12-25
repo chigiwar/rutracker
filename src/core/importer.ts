@@ -11,7 +11,7 @@ import { createUnxz } from 'node-liblzma'
 import type { ImportError, ImportOutcome, ImportProgress, ImportStats } from '../shared/types.ts'
 import { pack } from './pack.ts'
 import type { PreparedRow, PrepareRequest, PrepareResponse } from './prepare-worker.ts'
-import { openDb } from './schema.ts'
+import { openDb, raiseRevision, transaction } from './schema.ts'
 import { NotADumpError, splitRecords, TruncatedError } from './splitter.ts'
 
 const FIRST_IMPORT_BYTES = 25e9
@@ -174,21 +174,6 @@ function writeVersion(db: DatabaseSync, dumpDate: string | null): void {
   })
 }
 
-function transaction(db: DatabaseSync, fn: () => void): void {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    fn()
-    db.exec('COMMIT')
-  } catch (e) {
-    try {
-      db.exec('ROLLBACK')
-    } catch {
-      // SQLite may have rolled back already; keep the original error
-    }
-    throw e
-  }
-}
-
 type RecordKey = { id: number; fingerprint: Buffer }
 type Batch = { keys: RecordKey[]; result: Promise<PrepareResponse>; ready: boolean }
 
@@ -344,6 +329,7 @@ function createWriter(db: DatabaseSync, stats: ImportStats, pendingDate: string 
         putPending.run(PENDING, pendingDate)
         pendingStored = true
       }
+      if (texts.length > 0) raiseRevision(db)
       // FTS5 collects rows in memory, but flushes them to a new index segment whenever another
       // table is written or a rowid is lower than the last one. So: after the rest, in id order.
       texts.sort((a, b) => a.id - b.id)

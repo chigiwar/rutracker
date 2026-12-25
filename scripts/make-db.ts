@@ -8,6 +8,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { dumpDateFromName, runImport } from '../src/core/importer.ts'
+import { openDb } from '../src/core/schema.ts'
+import { carryIndex, isRunning, setRunning } from '../src/core/semantic/store.ts'
 
 function fail(message: string): never {
   console.error(message)
@@ -98,6 +100,20 @@ if (values.fresh) {
     while (isOpen(dbPath)) {
       if (abort.signal.aborted) fail('Stopped. The current database has not been changed. Run the same command again to finish.')
       await sleep(1000)
+    }
+  }
+  if (statSync(dbPath, { throwIfNoEntry: false })?.size) {
+    // The index for the search by meaning takes many hours to make, so releases that are the same keep it.
+    console.log('Copying the index for the search by meaning')
+    const from = new DatabaseSync(dbPath)
+    const to = openDb(target, 'rw')
+    try {
+      carryIndex(to, from)
+      setRunning(to, isRunning(from))
+      to.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally {
+      to.close()
+      from.close()
     }
   }
   // SQLite would apply the old log to the new database.

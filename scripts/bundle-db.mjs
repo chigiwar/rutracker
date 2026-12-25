@@ -24,7 +24,12 @@ if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy) fail('The database
 db.exec('BEGIN IMMEDIATE')
 if (statSync(`${dbPath}-wal`, { throwIfNoEntry: false })?.size) fail('The database is in use. Quit the app and try again.')
 // `cp -c` clones the file on APFS, which Node cannot do.
-execFileSync('/bin/cp', ['-c', dbPath, join(app, 'Contents/Resources/rutracker.db')])
+const bundled = join(app, 'Contents/Resources/rutracker.db')
+execFileSync('/bin/cp', ['-c', dbPath, bundled])
 db.exec('ROLLBACK')
 db.close()
+// The search by meaning is off until the user of the packaged app turns it on.
+const copy = new DatabaseSync(bundled)
+copy.exec("DELETE FROM meta WHERE key = 'semantic_running'; PRAGMA wal_checkpoint(TRUNCATE)")
+copy.close()
 console.log(`Added the database, dump of ${date ?? 'unknown date'}`)

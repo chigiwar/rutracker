@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 const BUSY_TIMEOUT_MS = 10_000
 
 const SCHEMA = `
@@ -18,12 +18,20 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE VIRTUAL TABLE fts USING fts5(t, c, content='', contentless_delete=1, detail=full, tokenize='unicode61 remove_diacritics 2');
 `
 
+// Version 2: search by meaning. A vector has a number `n` that is never used again. `semantic_block` has
+// what every search goes through; its entries whose `n` is no longer in `semantic_vec` are out of date.
+const SEMANTIC_SCHEMA = `
+CREATE TABLE semantic_release(id INTEGER PRIMARY KEY, fingerprint BLOB NOT NULL, n INTEGER NOT NULL);
+CREATE TABLE semantic_vec(n INTEGER PRIMARY KEY, id INTEGER NOT NULL, v BLOB NOT NULL);
+CREATE TABLE semantic_block(no INTEGER PRIMARY KEY, ids BLOB NOT NULL, ns BLOB NOT NULL, bits BLOB NOT NULL);
+`
+
 function userVersion(db: DatabaseSync): number {
   return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
 }
 
 /**
- * 'rw' creates the file and schema when missing. 'ro' needs an existing database and uses
+ * 'rw' creates the file and schema when missing, and upgrades an older schema. 'ro' needs an existing database and uses
  * SQLite's read-only open flag (not query_only), so temp tables still work on the connection.
  */
 export function openDb(path: string, mode: 'rw' | 'ro'): DatabaseSync {
@@ -35,24 +43,15 @@ export function openDb(path: string, mode: 'rw' | 'ro'): DatabaseSync {
       throw new Error(`Database schema version ${version} is newer than supported version ${SCHEMA_VERSION}; update the app`)
     }
     if (mode === 'rw') db.exec('PRAGMA journal_mode = WAL')
-    if (version === 0) {
-      if (mode === 'ro') throw new Error(`Database ${path} is not initialized`)
-      db.exec('BEGIN IMMEDIATE')
-      try {
-        // Another process may have created the schema while we waited for the lock.
-        if (userVersion(db) === 0) {
-          db.exec(SCHEMA)
-          db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
-        }
-        db.exec('COMMIT')
-      } catch (e) {
-        try {
-          db.exec('ROLLBACK')
-        } catch {
-          // keep the original error
-        }
-        throw e
-      }
+    if (version < SCHEMA_VERSION) {
+      if (mode === 'ro') throw new Error(version === 0 ? `Database ${path} is not initialized` : `Database ${path} has schema version ${version} and needs an upgrade`)
+      transaction(db, () => {
+        // Another process may have done this while we waited for the lock.
+        const current = userVersion(db)
+        if (current < 1) db.exec(SCHEMA)
+        if (current < 2) db.exec(SEMANTIC_SCHEMA)
+        db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+      })
     }
     return db
   } catch (e) {
@@ -60,3 +59,25 @@ export function openDb(path: string, mode: 'rw' | 'ro'): DatabaseSync {
     throw e
   }
 }
+
+export function transaction(db: DatabaseSync, fn: () => void): void {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    fn()
+    db.exec('COMMIT')
+  } catch (e) {
+    try {
+      db.exec('ROLLBACK')
+    } catch {
+      // SQLite may have rolled back already; keep the original error
+    }
+    throw e
+  }
+}
+
+/** Has to be called in every transaction that changes releases: others see by it that they did. */
+export const raiseRevision = (db: DatabaseSync): void =>
+  db.exec("INSERT INTO meta(key, value) VALUES ('releases_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
+
+export const releasesRevision = (db: DatabaseSync): string | undefined =>
+  (db.prepare("SELECT value FROM meta WHERE key = 'releases_revision'").get() as { value: string } | undefined)?.value

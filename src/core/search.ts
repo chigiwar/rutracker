@@ -3,6 +3,7 @@ import { zstdDecompressSync } from 'node:zlib'
 import type { CategoryNode, DbInfo, FileNode, ReleaseDetails, ReleaseRow, Scope, SearchParams, SearchResult } from '../shared/types.ts'
 import { buildTree } from './categories.ts'
 import { buildMagnet } from './magnet.ts'
+import { releasesRevision } from './schema.ts'
 import { stemWord, tokenize } from './text.ts'
 
 const CACHE_KB = 65_536
@@ -73,6 +74,7 @@ const toRow = (r: DbRow): ReleaseRow => ({ ...r, deleted: r.deleted === 1 })
 export class Searcher {
   private db: DatabaseSync
   private dataVersion: number | undefined
+  private revision: string | undefined
   /** The text query whose results are in `temp.hits`. */
   private hits: { key: string; total: number } | undefined
   /** Release counts by filter. */
@@ -127,11 +129,15 @@ export class Searcher {
     }
   }
 
-  /** Forgets cached results if another connection has changed the database. */
+  /** Forgets cached results if another connection has changed releases. */
   private dropStale(): void {
     const { data_version } = this.db.prepare('PRAGMA data_version').get() as { data_version: number }
     if (data_version === this.dataVersion) return
     this.dataVersion = data_version
+    // Indexing for the search by meaning writes all the time, but changes no release.
+    const revision = releasesRevision(this.db)
+    if (revision !== undefined && revision === this.revision) return
+    this.revision = revision
     this.hits = undefined
     this.totals.clear()
   }

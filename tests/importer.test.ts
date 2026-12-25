@@ -148,7 +148,7 @@ describe('runImport', () => {
   it('stops at limit without writing the dump version', async () => {
     const xz = await dump('rutracker-20260101.xml.xz', many(5))
     expect(await run(xz, { limit: 3 })).toEqual(done(3, { added: 3 }))
-    expect(query('SELECT * FROM meta')).toEqual([])
+    expect(query("SELECT * FROM meta WHERE key LIKE '%_date'")).toEqual([])
   })
 
   it('reports a truncated archive and keeps committed batches', async () => {
@@ -183,7 +183,7 @@ describe('runImport', () => {
     expect(await code(await xzAsync(Buffer.from(dumpXml(many(2)).replace('</torrents>', ''))))).toBe('bad-archive')
     expect(await code(await xzAsync(Buffer.from('<html>hello</html>')))).toBe('not-a-dump')
     expect(await code(await xzAsync(Buffer.alloc(0)))).toBe('not-a-dump')
-    expect(query('SELECT * FROM meta')).toEqual([])
+    expect(query("SELECT * FROM meta WHERE key LIKE '%_date'")).toEqual([])
   })
 
   it('can be cancelled and then completed', { timeout: 30_000 }, async () => {
@@ -198,7 +198,7 @@ describe('runImport', () => {
     expect(stored).toBeGreaterThan(0)
     expect(stored).toBeLessThan(150)
     expect(cancelled).toMatchObject({ stats: stats(stored, { added: stored }) })
-    expect(query('SELECT * FROM meta')).toEqual([{ key: 'pending_dump_date', value: '2026-01-01' }])
+    expect(query("SELECT * FROM meta WHERE key LIKE '%_date'")).toEqual([{ key: 'pending_dump_date', value: '2026-01-01' }])
 
     expect(await run(xz)).toEqual(done(150, { added: 150 - stored, unchanged: stored }))
     const resumed = state()

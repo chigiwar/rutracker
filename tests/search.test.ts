@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDb } from '../src/core/schema'
+import { openDb, raiseRevision } from '../src/core/schema'
 import { buildMatch, Searcher } from '../src/core/search'
 import { nameKey, stemText, stripBbcode } from '../src/core/text'
 import type { ParsedRelease, SearchParams } from '../src/shared/types'
@@ -37,6 +37,7 @@ function add(...releases: (Partial<ParsedRelease> & { id: number })[]): void {
     writer.prepare('INSERT OR REPLACE INTO body(id, data) VALUES (?, ?)').run(r.id, zstdCompressSync(JSON.stringify({ content: r.content, files: r.files })))
     writer.prepare('INSERT OR REPLACE INTO fts(rowid, t, c) VALUES (?, ?, ?)').run(r.id, stemText(r.title), stemText(stripBbcode(r.content)))
   }
+  raiseRevision(writer)
   writer.exec('COMMIT')
 }
 
@@ -247,6 +248,16 @@ describe('paging', () => {
     expect(search({ text: 'слово', offset: 1 })).toEqual({ total: 2, rows: [] })
     expect(ids({ text: 'слово', dir: 'asc' })).toEqual([1, 2])
   })
+  it('keeps its counts while only the index for the search by meaning changes', () => {
+    add({ id: 1 })
+    expect(search().total).toBe(1)
+    writer.exec("INSERT INTO release SELECT 2, title, name_key, unixts, size, forum_id, deleted, hash, tracker_id, fingerprint FROM release")
+    writer.exec("INSERT INTO semantic_release VALUES (1, x'00', 1)")
+    expect(search().total).toBe(1) // counted before; nobody has told of a changed release
+    add({ id: 3 })
+    expect(search().total).toBe(3)
+  })
+
   it('sees what another connection wrote', () => {
     add({ id: 1, title: 'слово' })
     expect([search().total, search({ text: 'слово' }).total, searcher.info().releases]).toEqual([1, 1, 1])
