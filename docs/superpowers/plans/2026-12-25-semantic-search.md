@@ -21,6 +21,14 @@
 - Never write to the user's real database. Try the app with `--user-data-dir=<absolute path>` and a clone made with `cp -c`.
 - A measuring script takes about a minute. Speed measurements run one at a time: parallel ones distort each other.
 
+## Changes after Task 1 (they override the tasks below)
+- The spec's section "Decided after the measurements" holds. Model and text are fixed.
+- `src/core/semantic/passage.ts` replaces `chunks.ts`: `excerpt(content: string): string` (up to `MAX_EXCERPT = 500`) and `passage(title: string, forum: string, content: string): string`.
+- One vector for a release. No `Kind`, no `ord`: `Entry = { id, fingerprint, vector: Float32Array }`, `Block = { no, ids, ns, bits }`, `semantic_release(id, fingerprint, n)`, `semantic_vec(n, id, v)`, `semantic_block(no, ids, ns, bits)`.
+- Search by meaning ignores `scope`; the interface hides the choice while it is on. The snippet is the release's excerpt and is shown for every row. Tests about scopes and chunk counts fall away.
+- `Embedder` is implemented over `llama-server` (`src/core/semantic/embedder.ts`): `openEmbedder({ server, model, spec })` starts it on a Unix socket in a new private temporary folder, waits for `/health`, and `close()` ends it. If the server dies, pending and later calls reject. It must not outlive the app, even after a crash.
+- `scripts/fetch-llama.mjs` downloads the pinned release into `vendor/llama/` (git-ignored) and checks its SHA-256. `make app` and `npm run dist` run it; electron-builder copies it to `Resources/llama`. No new npm dependency.
+
 ## Review Focus
 1. The app is quit or crashes in the middle of indexing: no release is lost or indexed twice (Task 3).
 2. A release changes in an update: its old text is no longer found (Task 3).
@@ -180,7 +188,7 @@ export class SemanticSearcher {
   - Releases indexed after the first search are found by the next one; a changed release is not found by its old text.
   - `'!!!'` and 500 characters do not throw. (Empty text never gets here, see Task 5.)
 - [ ] **Step 2: Run** `npx vitest run tests/semantic-search.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Keep bits, ids and ns of each kind in growing typed arrays and load `blocksAfter(last)` before a search at offset 0. Keep forum and deleted flag by release id in typed arrays, reloaded when `releases_revision` changes, and filter inside `scanBits`. Re-score the best 4,000, keep the best vector per release, take 200, cache them for later pages. Make snippets by running `chunkDescription` on the stored body, only for the requested page.
+- [ ] **Step 3: Implement.** Keep bits, ids and ns of each kind in growing typed arrays and load `blocksAfter(last)` before a search at offset 0. Keep forum and deleted flag by release id in typed arrays, reloaded when `releases_revision` changes, and filter inside `scanBits`. Re-score the best 8,000, take 200, cache them for later pages. Make snippets by running `chunkDescription` on the stored body, only for the requested page.
 - [ ] **Step 4: Run** the tests, and fix the `SearchParams` literals that `npm run typecheck` reports by adding `mode: 'words'`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: search by meaning`.
 
@@ -257,6 +265,6 @@ Copy (ru / en):
 
 - [ ] **Step 1: Package.** Unpack the runtime's native files, including `.dylib`, from the asar, and leave out binaries for other systems. Run `make app`, then start the packaged app with a separate `--user-data-dir` holding a clone of the database. Expected: the model downloads and loads, and indexing progresses.
 - [ ] **Step 2: Try it** in that app: pause, quit and restart in the middle, search while indexing, both languages, both themes, and start an import during indexing.
-- [ ] **Step 3: Measure at full size.** Fill a new database with 6 M random codes and vectors in the scratchpad (about 3 GB; delete it afterwards) and time the first and later searches. Target: under 1 s once loaded, memory of the process under 1 GB. Repeat the check of Task 1 Step 8 on the real partial index with the real cut of 4,000. Report misses to the user.
+- [ ] **Step 3: Measure at full size.** Fill a new database with 6 M random codes and vectors in the scratchpad (about 3 GB; delete it afterwards) and time the first and later searches. Target: under 1 s once loaded, memory of the process under 1 GB. Repeat the check of Task 1 Step 8 on the real partial index with the real cut of 8,000. Report misses to the user.
 - [ ] **Step 4: Update docs:** status, the new process, schema version 2, `models/`, the bench script, and that `make app-full` includes the semantic index but not the model.
 - [ ] **Step 5: Commit** `docs: search by meaning`. Then ask the user before starting the full index on their real database.

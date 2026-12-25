@@ -1,16 +1,16 @@
 // node scripts/semantic-bench.ts <database> --model e5|user2|gemma|bekko-a25m|bekko-a8m --runtime cpu|coreml|webgpu|llama --files <dir> --modules <dir>
-//   [--forum] [--text full|<characters>] [--speed-only] [--sample 3000] [--batch 32] [--url http://127.0.0.1:8099]
+//   [--mean <model.json>] [--speed-only] [--sample 3000] [--batch 32] [--url http://127.0.0.1:8099]
 // Speed and search quality of an embedding model on a sample of the database. Run one at a time: runs
 // distort each other's speed. `--modules` is a folder whose node_modules has the runtimes, `--files` one
-// with <model>/tokenizer.json and the weights. `--forum` puts the name of the forum into the passages.
-import { readFileSync } from 'node:fs'
+// with <model>/tokenizer.json and the weights. `--mean` writes the mean vector into that file.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { zstdDecompressSync } from 'node:zlib'
-import { chunkDescription, passage } from '../src/core/semantic/chunks.ts'
+import { passage } from '../src/core/semantic/passage.ts'
 
 
 type Spec = { dims: number; maxTokens: number; pooling: 'mean' | 'output'; query: string; passage: string; files: Record<string, string>; output?: string }
@@ -25,8 +25,8 @@ const MODELS: Record<string, Spec> = {
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    model: { type: 'string', default: 'e5' }, runtime: { type: 'string', default: 'cpu' }, files: { type: 'string' }, modules: { type: 'string' }, url: { type: 'string' }, text: { type: 'string', default: 'full' }, batch: { type: 'string', default: '32' },
-    forum: { type: 'boolean', default: false }, 'speed-only': { type: 'boolean', default: false }, sample: { type: 'string', default: '3000' }
+    model: { type: 'string', default: 'e5' }, runtime: { type: 'string', default: 'cpu' }, files: { type: 'string' }, modules: { type: 'string' }, url: { type: 'string' }, batch: { type: 'string', default: '32' },
+    mean: { type: 'string' }, 'speed-only': { type: 'boolean', default: false }, sample: { type: 'string', default: '3000' }
   }
 })
 const { model, runtime } = values
@@ -129,20 +129,9 @@ function server(url: string): Embed {
 }
 
 const releases = sample()
-const texts: { release: number; text: string }[] = []
 const bodies = releases.map((r) => (JSON.parse(zstdDecompressSync(r.data).toString()) as { content: string }).content)
-releases.forEach((r, i) => {
-  const title = values.forum ? `${r.title}\n${r.forum.split(' - ').slice(-2).join(' - ')}` : r.title
-  const chunks = chunkDescription(bodies[i])
-  if (values.text !== 'full') {
-    // One passage for a release: `--text 400` has up to 400 characters of the description.
-    texts.push({ release: i, text: passage(title, (chunks[0] ?? '').slice(0, Number(values.text))) })
-    return
-  }
-  texts.push({ release: i, text: title })
-  for (const chunk of chunks) texts.push({ release: i, text: passage(title, chunk) })
-})
-console.log(`${model} on ${runtime}${values.forum ? ' with forums' : ''}: ${releases.length} releases, ${texts.length} passages`)
+const texts = releases.map((r, release) => ({ release, text: passage(r.title, r.forum, bodies[release]) }))
+console.log(`${model} on ${runtime}: ${releases.length} releases`)
 
 const embed = values.url ? server(values.url) : runtime === 'llama' ? await llama() : await onnx(runtime)
 await embed([spec.query + 'warm up'])
@@ -169,7 +158,7 @@ for (const batch of mixed) {
   } else if (values['speed-only']) break
 }
 const speed = (timed / elapsed) * 1000
-console.log(`speed ${speed.toFixed(1)} passages/s; whole database: ${(2.87e6 * texts.length / releases.length / speed / 3600).toFixed(1)} h; memory ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB`)
+console.log(`speed ${speed.toFixed(1)} releases/s; whole database: ${(2.87e6 / speed / 3600).toFixed(1)} h; memory ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB`)
 if (values['speed-only'] || done < texts.length) process.exit(0)
 
 const dot = (a: Float32Array, b: Float32Array) => a.reduce((sum, x, i) => sum + x * b[i], 0)
@@ -184,6 +173,11 @@ async function rank(query: string): Promise<number[]> {
 // How many of the exact best 10 are among the best 200 by 1-bit codes. The app needs 200 of the best 4,000, the same ratio.
 const mean = new Float32Array(spec.dims)
 for (const v of vectors) v!.forEach((x, i) => (mean[i] += x / vectors.length))
+if (values.mean) {
+  const file = JSON.parse(readFileSync(values.mean, 'utf8')) as { mean: number[] }
+  file.mean = [...mean].map((x) => Number(x.toFixed(6)))
+  writeFileSync(values.mean, `${JSON.stringify(file)}\n`)
+}
 const bits = (v: Float32Array) => v.map((x, i) => (x > mean[i] ? 1 : 0))
 const codes = vectors.map((v) => bits(v!))
 let kept = 0

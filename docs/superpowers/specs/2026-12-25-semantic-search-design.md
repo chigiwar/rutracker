@@ -82,3 +82,16 @@ building on the choice; if it is too long, the user decides what to cut.
 ## Left to the builder
 - The runtime for the model and the vector search method, chosen by the measurements.
 - Exact chunk size and overlap, and the list of plot and technical headings.
+
+## Decided after the measurements (approved by the user on 2026-12-25)
+These replace what the sections above say on the same points.
+- **Model:** `hotchpotch/bekko-embedding-v1-a25m` (MIT, 384 dimensions, 253 MB, F16 GGUF). On 1,500
+  releases it found the wanted one among the first 10 for 97% of 40 queries, like EmbeddingGemma-300M,
+  in less than half the time. USER2-small found 72%, multilingual-e5-small 50%.
+- **Text:** one passage for a release: title, the last two parts of the forum name, and up to 500
+  characters of genre and plot, else of the cleaned beginning. More chunks found no more in the test
+  and take longer. Projected time for the whole database on the M1: 18-26 hours. Index: about 1.3 GB.
+- **Scope:** titles and descriptions share a vector, so search by meaning has no choice of scope.
+  Details deep in a long description are not found.
+- **Runtime:** the official `llama-server` of llama.cpp as a child process, because the Node library
+  embeds one text at a time. It listens on a Unix socket only, never on a network port.
