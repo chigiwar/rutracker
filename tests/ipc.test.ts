@@ -99,7 +99,7 @@ function drop(path: unknown, from: object = ownFrame) {
 /** The newest process of that kind. */
 const child = (name: string) => vi.waitFor(() => processes.findLast((p) => p.name === name) ?? Promise.reject(new Error(`no ${name}`)))
 
-const params = { text: 'a', scope: 'both', forumIds: [1, 2], includeDeleted: false, sort: 'date', dir: 'desc', offset: 0, limit: 100 }
+const params = { mode: 'words', text: 'a', scope: 'both', forumIds: [1, 2], includeDeleted: false, sort: 'date', dir: 'desc', offset: 0, limit: 100 }
 const stats = { processed: 0, added: 0, updated: 0, unchanged: 0, failed: 0 }
 
 describe('argument validation', () => {
@@ -113,6 +113,7 @@ describe('argument validation', () => {
     ['search', null],
     ...Object.entries({
       text: [undefined, 1, ['a']],
+      mode: [undefined, 'magic'],
       scope: [undefined, 'all', 'toString'],
       forumIds: [undefined, 1, [1.5], ['1'], [null], Array(2001).fill(1), { length: 0 }],
       includeDeleted: [undefined, 1],

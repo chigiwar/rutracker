@@ -175,7 +175,7 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
   const snapshot = useSyncExternalStore(results.subscribe, results.snapshot)
   const everything = coversAll(categories, selected)
   const query = useMemo<Query>(
-    () => ({ text: searchedText, scope, forumIds: everything ? [] : [...selected], includeDeleted, sort: validSort(sort, searchedText), dir }),
+    () => ({ mode: 'words', text: searchedText, scope, forumIds: everything ? [] : [...selected], includeDeleted, sort: validSort(sort, searchedText), dir }),
     [searchedText, scope, selected, everything, includeDeleted, sort, dir]
   )
   useEffect(() => results.setQuery(query), [results, query])

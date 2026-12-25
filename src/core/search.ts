@@ -63,9 +63,9 @@ function filterSql({ forumIds, includeDeleted }: Filter): { sql: string; args: s
   return { sql: `${deleted} AND r.forum_id IN (SELECT value FROM json_each(?))`, args: [JSON.stringify(forumIds)] }
 }
 
-const ROW = 'r.id, r.title, r.unixts, r.size, r.forum_id AS forumId, r.deleted'
-type DbRow = Omit<ReleaseRow, 'deleted'> & { deleted: number }
-const toRow = (r: DbRow): ReleaseRow => ({ ...r, deleted: r.deleted === 1 })
+export const ROW = 'r.id, r.title, r.unixts, r.size, r.forum_id AS forumId, r.deleted'
+export type DbRow = Omit<ReleaseRow, 'deleted'> & { deleted: number }
+export const toRow = (r: DbRow): ReleaseRow => ({ ...r, deleted: r.deleted === 1 })
 
 /**
  * Queries for the UI, on a read-only connection of its own. Every statement runs to its end within

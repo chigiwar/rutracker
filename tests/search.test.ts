@@ -42,7 +42,7 @@ function add(...releases: (Partial<ParsedRelease> & { id: number })[]): void {
 }
 
 const search = (p: Partial<SearchParams> = {}) =>
-  searcher.search({ text: '', scope: 'both', forumIds: [], includeDeleted: false, sort: 'date', dir: 'desc', offset: 0, limit: 100, ...p })
+  searcher.search({ mode: 'words', text: '', scope: 'both', forumIds: [], includeDeleted: false, sort: 'date', dir: 'desc', offset: 0, limit: 100, ...p })
 /** Ids in result order. */
 const ids = (p: Partial<SearchParams> = {}) => search(p).rows.map((r) => r.id)
 /** Matching ids in ascending order. */

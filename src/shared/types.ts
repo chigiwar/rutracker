@@ -2,9 +2,12 @@ export type FileNode = { name: string; size: number; children?: FileNode[] }
 export type ParsedRelease = { id: number; title: string; unixts: number; size: number; hash: string
   trackerId: number; forumId: number; forumName: string; deleted: boolean; content: string; files: FileNode[] }
 export type Scope = 'title' | 'content' | 'both'
-export type SearchParams = { text: string; scope: Scope; forumIds: number[]; includeDeleted: boolean
+export type SearchMode = 'words' | 'meaning'
+export type SearchParams = { mode: SearchMode; text: string; scope: Scope; forumIds: number[]; includeDeleted: boolean
   sort: 'date' | 'size' | 'name' | 'relevance'; dir: 'asc' | 'desc'; offset: number; limit: number }
-export type ReleaseRow = { id: number; title: string; unixts: number; size: number; forumId: number; deleted: boolean }
+export type ReleaseRow = { id: number; title: string; unixts: number; size: number; forumId: number; deleted: boolean
+  /** What the search by meaning went by. Untrusted plain text. */
+  snippet?: string }
 export type SearchResult = { total: number; rows: ReleaseRow[] }
 export type ReleaseDetails = ReleaseRow & { content: string; files: FileNode[]; forumName: string; magnet: string }
 export type CategoryNode = { key: string; name: string; forumIds: number[]

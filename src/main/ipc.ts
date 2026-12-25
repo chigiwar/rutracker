@@ -52,6 +52,7 @@ function searchParams(value: unknown): SearchParams {
   check(typeof p.text === 'string')
   check(Array.isArray(p.forumIds) && p.forumIds.length <= MAX_FORUMS)
   return {
+    mode: oneOf(p.mode, ['words', 'meaning']),
     text: p.text.slice(0, MAX_TEXT),
     scope: oneOf(p.scope, ['title', 'content', 'both']),
     forumIds: Array.from(p.forumIds, (id) => integer(id, 0)),

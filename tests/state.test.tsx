@@ -3,7 +3,7 @@ import { fromScroll, scrollRange, toScroll } from '../src/renderer/components/Vi
 import { defaultDir, flattenFiles, isFindKey, type Query, Results, rowTitle, splitTitle, timeLeft, validSort } from '../src/renderer/state.ts'
 import type { SearchParams, SearchResult } from '../src/shared/types.ts'
 
-const query = (text: string): Query => ({ text, scope: 'title', forumIds: [], includeDeleted: false, sort: 'date', dir: 'desc' })
+const query = (text: string): Query => ({ mode: 'words', text, scope: 'title', forumIds: [], includeDeleted: false, sort: 'date', dir: 'desc' })
 const page = (p: SearchParams, total = 1000): SearchResult => ({
   total,
   rows: Array.from({ length: Math.max(0, Math.min(p.limit, total - p.offset)) }, (_, i) => ({
