@@ -1,5 +1,5 @@
 import { createContext, memo, type CSSProperties, type ReactNode, useContext, useMemo, useState } from 'react'
-import { INDEX_TAGS } from '../shared/bbcode.ts'
+import { decodeEntities, INDEX_TAGS } from '../shared/bbcode.ts'
 import { useI18n } from './i18n.ts'
 
 export type BBNode = string | BBElement
@@ -18,16 +18,6 @@ const VOID = new Set(['hr', 'br'])
 
 // A parameter has no quotes inside quotes and no brackets otherwise, so every match attempt stops soon.
 const TAG = /\[(\/?)([a-z]{1,7}|\*)(?:=("[^"\n]*"|[^[\]\n]*))?\]/gi
-const ENTITY = /&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-
-/** The dump keeps descriptions HTML-escaped. */
-const decode = (s: string) =>
-  s.replace(ENTITY, (all, dec?: string, hex?: string, name?: string) => {
-    if (name) return ENTITIES[name.toLowerCase()]
-    const code = dec ? Number(dec) : parseInt(hex!, 16)
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all
-  })
 
 type Token = { start: number; end: number; tag: string; closing: boolean; param: string
   /** Index of its closing or opening tag. */
@@ -40,7 +30,7 @@ function tokenize(source: string): Token[] {
   for (const m of source.matchAll(TAG)) {
     const tag = m[2].toLowerCase()
     if (!KNOWN.has(tag)) continue
-    tokens.push({ start: m.index, end: m.index + m[0].length, tag, closing: m[1] === '/', param: decode(m[3] ?? '').replace(/^"|"$/g, '').trim() })
+    tokens.push({ start: m.index, end: m.index + m[0].length, tag, closing: m[1] === '/', param: decodeEntities(m[3] ?? '').replace(/^"|"$/g, '').trim() })
   }
   return tokens
 }
@@ -124,7 +114,7 @@ export function parseBBCode(input: string): BBNode[] {
   const addText = (raw: string) => {
     if (!raw) return
     const { tag, children } = stack.at(-1)!
-    let text = decode(raw)
+    let text = decodeEntities(raw)
     if (atBlockEdge) text = text.replace(/^[ \t]*\n/, '')
     if (tag !== 'code' && tag !== 'pre') text = text.replace(/\n{3,}/g, '\n\n')
     atBlockEdge = false

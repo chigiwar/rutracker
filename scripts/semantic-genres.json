@@ -1,0 +1,14 @@
+[
+  {"query": "мелодичный транс", "match": "trance|транс(?![а-я])"},
+  {"query": "progressive rock with long keyboard solos", "match": "progressive|art[- ]rock|прогрессив"},
+  {"query": "джаз", "match": "jazz|джаз"},
+  {"query": "тяжёлый металл", "match": "metal|метал(?!л)"},
+  {"query": "классическая музыка для фортепиано", "match": "classical|классическая музыка|классика.*музык|piano|фортепиано"},
+  {"query": "спокойная фоновая музыка для работы", "match": "ambient|chill|lounge|downtempo|new age|эмбиент|easy listening|релакс"},
+  {"query": "русский шансон", "match": "шансон|авторская песня|chanson"},
+  {"query": "electronic dance music for a club", "match": "house|techno|trance|dance|electro"},
+  {"query": "книги в жанре фэнтези про магию", "match": "фэнтези|fantasy"},
+  {"query": "детективный роман, расследование убийства", "match": "детектив|detective|crime"},
+  {"query": "science fiction audiobook", "match": "аудиокниг.*фантаст|\\[аудио\\].*фантаст"},
+  {"query": "учебник программирования", "match": "программирован|programming|python|java|c\\+\\+"}
+]
