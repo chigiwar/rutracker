@@ -1,11 +1,12 @@
 import { stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, powerSaveBlocker, shell } from 'electron'
-import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, DROPPED_CHANNEL, PROGRESS_CHANNEL, type SaveTorrentResult } from '../shared/api.ts'
-import type { ImportError, ImportOutcome, SearchParams, SearchResult } from '../shared/types.ts'
+import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, DROPPED_CHANNEL, PROGRESS_CHANNEL, type SaveTorrentResult, SEMANTIC_CHANNEL } from '../shared/api.ts'
+import type { ImportError, ImportOutcome, SearchParams, SearchResult, SemanticStatus } from '../shared/types.ts'
 import type { ImporterMethods } from './importer-process.ts'
 import type { QueryMethods } from './query-process.ts'
 import { Background } from './rpc.ts'
+import type { SemanticMethods } from './semantic-process.ts'
 import type { TorrentMethods } from './torrent-process.ts'
 
 const METADATA_TIMEOUT_MS = 60_000
@@ -97,6 +98,14 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
   const dbPath = join(app.getPath('userData'), 'rutracker.db')
   const query = new Background<QueryMethods>('query-process', [dbPath])
   const torrents = new Background<TorrentMethods>('torrent-process')
+  const semanticArgs = [dbPath, join(app.getPath('userData'), 'models'), join(app.getAppPath(), 'vendor', 'llama', 'llama-server')]
+  const semanticProcess = new Background<SemanticMethods>('semantic-process', semanticArgs, (status) => showSemantic(status as SemanticStatus), () => {
+    if (!lastSemantic) return
+    const { phase } = lastSemantic
+    if (phase === 'downloading' || phase === 'indexing' || phase === 'waiting') showSemantic({ ...lastSemantic, phase: 'failed', error: 'unknown' })
+  })
+  let lastSemantic: SemanticStatus | undefined
+  let semanticBlocker: number | undefined
   let searching = false
   let waitingSearch: PromiseWithResolvers<void> | undefined
   /** Dumps the user has picked or dropped. */
@@ -108,6 +117,23 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
   const waitingFetches = new Set<PromiseWithResolvers<boolean>>()
   let lastDialog: Promise<unknown> = Promise.resolve()
 
+  function showSemantic(status: SemanticStatus): void {
+    lastSemantic = status
+    const works = status.phase === 'downloading' || status.phase === 'indexing'
+    if (works) semanticBlocker ??= powerSaveBlocker.start('prevent-app-suspension')
+    else if (semanticBlocker !== undefined) {
+      powerSaveBlocker.stop(semanticBlocker)
+      semanticBlocker = undefined
+    }
+    getWindow()?.webContents.send(SEMANTIC_CHANNEL, status)
+  }
+
+  function semantic(): Background<SemanticMethods> {
+    // A process that starts now does not know of the import.
+    if (importing && !semanticProcess.isRunning) semanticProcess.call('suspend').catch(() => {})
+    return semanticProcess
+  }
+
   /** Fast typing must not queue up slow searches, so only the newest one waits for the running one. */
   async function search(p: SearchParams): Promise<SearchResult> {
     if (searching) {
@@ -117,7 +143,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
     }
     searching = true
     try {
-      return await query.call('search', p)
+      return await (p.mode === 'meaning' && p.text.trim() ? semantic() : query).call('search', p)
     } finally {
       // `searching` stays true for the next one, so that no other search gets in before it.
       if (waitingSearch) waitingSearch.resolve()
@@ -147,7 +173,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
       powerSaveBlocker.stop(blocker)
       worker.kill()
       importing = undefined
+      if (semanticProcess.isRunning) semanticProcess.call('resume').catch(() => {})
     }
+    if (semanticProcess.isRunning) semanticProcess.call('suspend').catch(() => {})
     importing = { worker, end, finished: outcome.then(end, end) }
     return outcome
   }
@@ -248,6 +276,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
       save?.abort.abort()
       await save?.finished
     },
+    semanticStatus: () => semantic().call('status'),
+    semanticStart: async () => semantic().call('start'),
+    semanticPause: () => semantic().call('pause'),
     openTopic: async (id) => shell.openExternal(`https://rutracker.org/forum/viewtopic.php?t=${topicId(id)}`)
   }
 

@@ -20,3 +20,12 @@ export type ImportOutcome = { status: 'done' | 'cancelled'; stats: ImportStats }
 export type DbInfo = { releases: number; dumpDate: string | null; updatedAt: number | null
   /** Date of the dump whose import has begun to change the database but has not completed. */
   pendingDumpDate: string | null }
+export type SemanticError = 'network' | 'bad-file' | 'disk-full' | 'model' | 'unknown'
+export type SemanticStatus = {
+  /** `waiting`: an import runs. `paused` only while the index is incomplete. */
+  phase: 'off' | 'downloading' | 'indexing' | 'paused' | 'waiting' | 'ready' | 'failed'
+  /** Releases that can be found, and all of them. */
+  indexed: number; total: number; secondsLeft: number | null
+  downloadedBytes: number; downloadBytes: number
+  /** Size of a complete index, about. */
+  indexBytes: number; error: SemanticError | null }

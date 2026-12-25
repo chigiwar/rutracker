@@ -52,7 +52,7 @@ const electron = vi.hoisted(() => ({
 vi.mock('node:fs/promises', { spy: true })
 vi.mock('electron', () => ({
   ...electron,
-  app: { getPath: () => '/data' },
+  app: { getPath: () => '/data', getAppPath: () => '/app' },
   ipcMain: {
     handle: (name: string, fn: never) => electron.handlers.set(name, fn),
     on: (name: string, fn: never) => electron.listeners.set(name, fn)
@@ -241,6 +241,99 @@ describe('search queue', () => {
   it('has a recognisable error', () => {
     expect(isSuperseded(new Error('superseded'))).toBe(true)
     expect(isSuperseded(new Error('failed'))).toBe(false)
+  })
+})
+
+describe('search by meaning', () => {
+  const meaning = { ...params, mode: 'meaning' }
+  const status = { phase: 'indexing', indexed: 5, total: 10, secondsLeft: null, downloadedBytes: 0, downloadBytes: 1, indexBytes: 1, error: null }
+  const methods = (p: FakeProcess) => p.calls.map((c) => c.method)
+
+  it('goes to its own process, unless there is no text', async () => {
+    const found = call('search', meaning)
+    const semantic = await child('semantic-process')
+    expect(semantic.args).toEqual([join('/data', 'rutracker.db'), join('/data', 'models'), join('/app', 'vendor', 'llama', 'llama-server')])
+    const { args, answer } = await semantic.next('search')
+    expect(args).toEqual([meaning])
+    answer(1)
+    expect(await found).toEqual({ value: 1 })
+    const all = call('search', { ...meaning, text: '  ' })
+    ;(await (await child('query-process')).next('search')).answer(2)
+    expect(await all).toEqual({ value: 2 })
+  })
+
+  it('shares the queue with the word search', async () => {
+    const [a, b, c] = [call('search', meaning), call('search', params), call('search', { ...meaning, text: 'c' })]
+    expect(await b).toEqual({ error: 'superseded' })
+    const semantic = await child('semantic-process')
+    ;(await semantic.next('search')).answer(1)
+    expect(await a).toEqual({ value: 1 })
+    ;(await semantic.next('search')).answer(3)
+    expect(await c).toEqual({ value: 3 })
+    expect(processes).toHaveLength(1)
+  })
+
+  it('passes on calls and the status', async () => {
+    const asked = call('semanticStatus')
+    const semantic = await child('semantic-process')
+    ;(await semantic.next('status')).answer(status)
+    expect(await asked).toEqual({ value: status })
+    const [started, paused] = [call('semanticStart'), call('semanticPause')]
+    ;(await semantic.next('start')).answer()
+    ;(await semantic.next('pause')).answer()
+    expect([await started, await paused]).toEqual([{ value: undefined }, { value: undefined }])
+    semantic.emit('message', { event: status })
+    expect(webContents.send).toHaveBeenCalledWith('api:semantic-status', status)
+  })
+
+  it.each([['done'], ['fail'], ['exit']])('holds indexing during an import: %s', async (end) => {
+    const asked = call('semanticStatus')
+    const semantic = await child('semantic-process')
+    ;(await semantic.next('status')).answer(status)
+    await asked
+    const imported = call('startImport', dump, false)
+    const importer = await child('importer-process')
+    const run = await importer.next('run')
+    ;(await semantic.next('suspend')).answer()
+    expect(methods(semantic)).toEqual([])
+    if (end === 'done') run.answer({ status: 'done', stats })
+    else if (end === 'fail') run.fail()
+    else importer.emit('exit', 1)
+    await imported
+    ;(await semantic.next('resume')).answer()
+  })
+
+  it('tells a process that starts during an import about it first', async () => {
+    void call('startImport', dump, false)
+    await (await child('importer-process')).next('run')
+    expect(processes).toHaveLength(1)
+    void call('semanticStatus')
+    const semantic = await child('semantic-process')
+    await vi.waitFor(() => expect(methods(semantic)).toEqual(['suspend', 'status']))
+  })
+
+  it('keeps the computer awake only while it works', async () => {
+    void call('semanticStatus')
+    const semantic = await child('semantic-process')
+    semantic.emit('message', { event: { ...status, phase: 'downloading' } })
+    semantic.emit('message', { event: status })
+    expect(electron.powerSaveBlocker.start).toHaveBeenCalledTimes(1)
+    expect(electron.powerSaveBlocker.stop).not.toHaveBeenCalled()
+    semantic.emit('message', { event: { ...status, phase: 'paused' } })
+    semantic.emit('message', { event: { ...status, phase: 'ready' } })
+    expect(electron.powerSaveBlocker.stop.mock.calls).toEqual([[7]])
+  })
+
+  it('reports a crash, and the word search still works', async () => {
+    void call('semanticStatus')
+    const semantic = await child('semantic-process')
+    semantic.emit('message', { event: status })
+    semantic.emit('exit', 1)
+    expect(webContents.send).toHaveBeenLastCalledWith('api:semantic-status', { ...status, phase: 'failed', error: 'unknown' })
+    expect(electron.powerSaveBlocker.stop).toHaveBeenCalledTimes(1)
+    const found = call('search', params)
+    ;(await (await child('query-process')).next('search')).answer(1)
+    expect(await found).toEqual({ value: 1 })
   })
 })
 

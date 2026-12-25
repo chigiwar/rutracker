@@ -33,12 +33,18 @@ export class Background<M extends Methods> {
   private entry: string
   private args: string[]
   private onEvent: (event: unknown) => void
+  private onExit: () => void
 
   /** `entry` is the name of a file next to the main bundle. */
-  constructor(entry: string, args: string[] = [], onEvent: (event: unknown) => void = () => {}) {
+  constructor(entry: string, args: string[] = [], onEvent: (event: unknown) => void = () => {}, onExit: () => void = () => {}) {
     this.entry = entry
     this.args = args
     this.onEvent = onEvent
+    this.onExit = onExit
+  }
+
+  get isRunning(): boolean {
+    return this.child !== undefined
   }
 
   /** Rejects if the method throws or the process exits first. */
@@ -71,6 +77,7 @@ export class Background<M extends Methods> {
       const unanswered = [...this.calls.values()]
       this.calls.clear()
       for (const answer of unanswered) answer.reject(new Error(`${this.entry} exited with code ${code}`))
+      this.onExit()
     })
     return child
   }

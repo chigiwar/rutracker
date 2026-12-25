@@ -1,4 +1,4 @@
-import type { CategoryNode, DbInfo, ImportOutcome, ImportProgress, ReleaseDetails, SearchParams, SearchResult } from './types.ts'
+import type { CategoryNode, DbInfo, ImportOutcome, ImportProgress, ReleaseDetails, SearchParams, SearchResult, SemanticStatus } from './types.ts'
 
 export type SaveTorrentResult = 'saved' | 'cancelled' | 'timeout' | 'error'
 
@@ -20,6 +20,14 @@ export type Api = {
   cancelImport(): Promise<void>
   /** Returns a function that removes the listener. */
   onImportProgress(cb: (p: ImportProgress) => void): () => void
+  /** The search by meaning goes on by itself if it was on when the app was closed. Rejects while there is no database. */
+  semanticStatus(): Promise<SemanticStatus>
+  /** Turns the search by meaning on, goes on after a pause, or tries again after a failure. */
+  semanticStart(): Promise<void>
+  /** Resolves once indexing has stopped. */
+  semanticPause(): Promise<void>
+  /** Returns a function that removes the listener. */
+  onSemanticStatus(cb: (s: SemanticStatus) => void): () => void
   copyMagnet(id: number): Promise<void>
   /** Three releases are fetched at a time, further ones wait. Rejects with `busy` while the same one is being saved. */
   saveTorrent(id: number): Promise<SaveTorrentResult>
@@ -37,13 +45,15 @@ export const isSuperseded = (e: unknown) => e instanceof Error && e.message === 
 
 /** The methods that main handles, each on the channel `api:<name>`. */
 export const API_METHODS = [
-  'search', 'details', 'categories', 'info', 'pickDump', 'startImport', 'cancelImport', 'copyMagnet', 'saveTorrent', 'cancelTorrent', 'openTopic'
+  'search', 'details', 'categories', 'info', 'pickDump', 'startImport', 'cancelImport', 'copyMagnet', 'saveTorrent', 'cancelTorrent', 'openTopic',
+  'semanticStatus', 'semanticStart', 'semanticPause'
 ] as const satisfies (keyof Api)[]
 export type ApiMethod = (typeof API_METHODS)[number]
 export type ApiReply = { value: unknown } | { error: ApiErrorCode }
 
 export const channel = (method: ApiMethod) => `api:${method}`
 export const PROGRESS_CHANNEL = 'api:import-progress'
+export const SEMANTIC_CHANNEL = 'api:semantic-status'
 /** From the preload only: the user dropped the file at this path. Not on `window.api`. */
 export const DROPPED_CHANNEL = 'preload:dropped'
 
