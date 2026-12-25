@@ -1,5 +1,5 @@
 import { isSuperseded } from '../shared/api.ts'
-import type { FileNode, ReleaseRow, SearchParams, SearchResult } from '../shared/types.ts'
+import type { FileNode, ReleaseRow, SearchMode, SearchParams, SearchResult, SemanticStatus } from '../shared/types.ts'
 
 export type Query = Omit<SearchParams, 'offset' | 'limit'>
 export type Sort = Query['sort']
@@ -10,7 +10,20 @@ export const defaultDir = (sort: Sort): Query['dir'] => (sort === 'name' ? 'asc'
 /** Without text there is nothing to be relevant to. */
 export const validSort = (sort: Sort, text: string): Sort => (sort === 'relevance' && !text.trim() ? 'date' : sort)
 
+export type Order = Pick<Query, 'sort' | 'dir'>
+
+/** Whether the model is there and has something to search. */
+export const canSearchByMeaning = (s: SemanticStatus | null): boolean => s !== null && s.indexed > 0 && s.downloadedBytes >= s.downloadBytes
+
+/** The kind of search and its order. Without text all releases are listed, which has nothing to do with meaning. */
+export function pickSearch(text: string, byMeaning: boolean, words: Order, meaning: Order): Order & { mode: SearchMode } {
+  if (byMeaning && text.trim()) return { mode: 'meaning', ...meaning }
+  return { mode: 'words', sort: validSort(words.sort, text), dir: words.dir }
+}
+
 export type ResultsSnapshot = {
+  /** The kind of search the rows come from. */
+  mode: SearchMode
   /** Changes when the rows of another query arrive, not on a refresh. */
   queryId: number
   /** False until the first response. */
@@ -23,7 +36,7 @@ export type ResultsSnapshot = {
   indexOf(id: number): number
 }
 
-type Pages = { queryId: number; total: number; rows: Map<number, ReleaseRow[]> }
+type Pages = { mode: SearchMode; queryId: number; total: number; rows: Map<number, ReleaseRow[]> }
 
 /**
  * Pages of the current query. Old rows stay until the new ones for the same place on screen have
@@ -37,7 +50,7 @@ export class Results {
   /** Grows with every new query and refresh. Responses to older ones are ignored. */
   private generation = 0
   private requested = 0
-  private shown: Pages = { queryId: 0, total: 0, rows: new Map() }
+  private shown: Pages = { mode: 'words', queryId: 0, total: 0, rows: new Map() }
   /** Replaces `shown` once it has the visible rows. */
   private next: Pages | null = null
   /** Whether the first page of this generation has arrived. */
@@ -117,7 +130,7 @@ export class Results {
       if (generation !== this.generation) return
       if (!this.fresh) {
         this.fresh = true
-        this.next = { queryId: this.requested, total, rows: new Map() }
+        this.next = { mode: query.mode, queryId: this.requested, total, rows: new Map() }
       }
       const target = this.next ?? this.shown
       target.rows.set(page, rows)
@@ -136,9 +149,9 @@ export class Results {
   }
 
   private makeSnapshot(): ResultsSnapshot {
-    const { queryId, total, rows: pages } = this.shown
+    const { mode, queryId, total, rows: pages } = this.shown
     return {
-      queryId, total, status: this.status, loaded: queryId > 0,
+      mode, queryId, total, status: this.status, loaded: queryId > 0,
       row: (index) => pages.get(Math.floor(index / PAGE))?.[index % PAGE],
       indexOf(id) {
         for (const [page, rows] of pages) {

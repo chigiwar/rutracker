@@ -14,23 +14,27 @@ type SearchProps = {
   ref: Ref<HTMLInputElement>
   text: string
   scope: Scope
+  byMeaning: boolean
+  /** Otherwise the switch leads to the settings, where it can be turned on. */
+  canUseMeaning: boolean
   onText(text: string): void
   onScope(scope: Scope): void
+  onMeaning(on: boolean): void
   onMove(step: number): void
   children: ReactNode
 }
 
 /** The search field, where to search, and whatever else goes in the top row. */
-export function SearchBar({ ref, text, scope, onText, onScope, onMove, children }: SearchProps) {
+export function SearchBar({ ref, text, scope, byMeaning, canUseMeaning, onText, onScope, onMeaning, onMove, children }: SearchProps) {
   const { t } = useI18n()
-  const canBePhrase = /\S\s+\S/.test(text) && !/["«»“”„]/.test(text)
+  const canBePhrase = !byMeaning && /\S\s+\S/.test(text) && !/["«»“”„]/.test(text)
   return (
     <div className="toolbar">
       <div className="field search" role="search">
         <Icon name="search" />
         <input
           ref={ref} type="text" value={text} maxLength={MAX_TEXT} autoFocus spellCheck={false}
-          placeholder={t('searchPlaceholder')} aria-label={t('search')} title={t('asPhraseHint')}
+          placeholder={t(byMeaning ? 'meaningPlaceholder' : 'searchPlaceholder')} aria-label={t('search')} title={byMeaning ? undefined : t('asPhraseHint')}
           onChange={(e) => onText(e.target.value)}
           onKeyDown={(e) => {
             const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -49,8 +53,14 @@ export function SearchBar({ ref, text, scope, onText, onScope, onMove, children 
             <Icon name="close" />
           </button>
         )}
+        <button
+          type="button" className="meaning" aria-pressed={byMeaning} title={t('byMeaningHint')}
+          {...(canUseMeaning ? { onClick: () => onMeaning(!byMeaning) } : { popoverTarget: 'settings' })}
+        >
+          {t('byMeaning')}
+        </button>
       </div>
-      <Segments label={t('scope')} options={SCOPES.map(([value, key]) => [value, t(key)])} value={scope} onChange={onScope} />
+      {!byMeaning && <Segments label={t('scope')} options={SCOPES.map(([value, key]) => [value, t(key)])} value={scope} onChange={onScope} />}
       {children}
     </div>
   )

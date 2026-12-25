@@ -17,6 +17,23 @@ const en = {
 
   search: 'Search',
   searchPlaceholder: 'Search words or a "phrase in quotes"',
+  byMeaning: 'By meaning',
+  byMeaningHint: 'Finds releases by what they are about, even in other words and in the other language',
+  meaningPlaceholder: 'Describe what you are looking for',
+  semanticIntro: 'Finds releases by meaning, even in other words. The model ({model}) is downloaded once from huggingface.co; the index takes about {index}. Queries never leave this computer.',
+  semanticEnable: 'Download and turn on',
+  semanticDownloading: 'Downloading the model: {percent}',
+  semanticIndexed: '{percent} indexed',
+  semanticReady: 'All releases are indexed',
+  semanticPartial: 'Searching {percent} of releases: the index is still being built',
+  semanticPause: 'Pause',
+  semanticResume: 'Resume',
+  semanticWaiting: 'Continues after the import',
+  semanticNetwork: 'Could not download the model. Check your connection.',
+  semanticBadFile: 'The model file is damaged. Download it again.',
+  semanticDiskFull: 'Not enough disk space.',
+  semanticModel: 'Could not start the model.',
+  semanticUnknown: 'Indexing stopped.',
   clearSearch: 'Clear search',
   asPhrase: 'As a phrase',
   asPhraseHint: 'Words in quotes are found side by side and in this order',
@@ -98,6 +115,7 @@ const en = {
   importFinishing: 'Finishing',
   importCancelling: 'Stopping',
   minutesLeft: { one: 'about {count} minute left', other: 'about {count} minutes left' } as Plural,
+  hoursLeft: { one: 'about {count} hour left', other: 'about {count} hours left' } as Plural,
   underMinute: 'less than a minute left',
   importDone: 'Database updated',
   importCancelled: 'Import stopped. The releases imported so far are kept. Choose the file again to continue.',
@@ -137,6 +155,23 @@ const ru: { [K in MessageKey]: (typeof en)[K] extends string ? string : Plural }
 
   search: 'Поиск',
   searchPlaceholder: 'Слова или "фраза в кавычках"',
+  byMeaning: 'По смыслу',
+  byMeaningHint: 'Находит раздачи по смыслу, даже если в них другие слова или другой язык',
+  meaningPlaceholder: 'Опишите, что вы ищете',
+  semanticIntro: 'Ищет по смыслу, даже если слова другие. Модель ({model}) скачивается один раз с huggingface.co, индекс займёт около {index}. Запросы не покидают компьютер.',
+  semanticEnable: 'Скачать и включить',
+  semanticDownloading: 'Модель скачивается: {percent}',
+  semanticIndexed: 'Проиндексировано {percent}',
+  semanticReady: 'Проиндексированы все раздачи',
+  semanticPartial: 'Поиск идёт по {percent} раздач: индекс ещё строится',
+  semanticPause: 'Приостановить',
+  semanticResume: 'Продолжить',
+  semanticWaiting: 'Продолжится после импорта',
+  semanticNetwork: 'Не удалось скачать модель. Проверьте подключение.',
+  semanticBadFile: 'Файл модели повреждён. Скачайте ещё раз.',
+  semanticDiskFull: 'Не хватает места на диске.',
+  semanticModel: 'Не удалось запустить модель.',
+  semanticUnknown: 'Индексация прервалась.',
   clearSearch: 'Очистить поиск',
   asPhrase: 'Как фразу',
   asPhraseHint: 'Слова в кавычках ищутся рядом и в этом порядке',
@@ -218,6 +253,7 @@ const ru: { [K in MessageKey]: (typeof en)[K] extends string ? string : Plural }
   importFinishing: 'Завершаем',
   importCancelling: 'Останавливаем',
   minutesLeft: { one: 'осталась примерно {count} минута', few: 'осталось примерно {count} минуты', many: 'осталось примерно {count} минут', other: 'осталось примерно {count} минуты' },
+  hoursLeft: { one: 'остался примерно {count} час', few: 'осталось примерно {count} часа', many: 'осталось примерно {count} часов', other: 'осталось примерно {count} часа' },
   underMinute: 'осталось меньше минуты',
   importDone: 'База обновлена',
   importCancelled: 'Импорт остановлен. Уже импортированные раздачи сохранены. Чтобы продолжить, выберите файл ещё раз.',
@@ -258,6 +294,7 @@ export function createI18n(lang: Language) {
   const plural = new Intl.PluralRules(lang)
   const integer = new Intl.NumberFormat(lang)
   const precise = new Intl.NumberFormat(lang, { maximumSignificantDigits: 3 })
+  const percents = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 })
   const short = new Intl.DateTimeFormat(lang, lang === 'ru' ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { dateStyle: 'medium' })
   const long = new Intl.DateTimeFormat(lang, { dateStyle: 'long' })
   const longUtc = new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' })
@@ -274,6 +311,8 @@ export function createI18n(lang: Language) {
       })
     },
     number: (n: number) => integer.format(n),
+    /** Rounded down, so that it is not 100% before the end. */
+    percent: (share: number) => percents.format(Math.floor(share * 1000) / 1000),
     /** In units of 1024, as on RuTracker. */
     size(bytes: number): string {
       if (!Number.isFinite(bytes)) return UNKNOWN

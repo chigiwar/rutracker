@@ -5,13 +5,15 @@ import { Details } from './components/Details.tsx'
 import { DropTarget, FirstRun, ImportBar, OlderDumpDialog } from './components/ImportDialog.tsx'
 import { ResultList } from './components/ResultList.tsx'
 import { FilterBar, SearchBar } from './components/SearchBar.tsx'
+import { PartialNote } from './components/SemanticSettings.tsx'
 import { Settings } from './components/Settings.tsx'
 import { Splitter } from './components/Splitter.tsx'
 import type { ListHandle } from './components/VirtualList.tsx'
 import { createI18n, I18nContext, languageChoice, resolveLanguage, useI18n } from './i18n.ts'
-import { defaultDir, isFindKey, prefs, type Query, Results, type Sort, validSort } from './state.ts'
+import { canSearchByMeaning, defaultDir, isFindKey, type Order, pickSearch, prefs, type Query, Results, type Sort } from './state.ts'
 import { carrySelection, coversAll, type Selection, selectedNodes, toggleNode, withReleases } from './tree.ts'
 import { type Importer, useImport } from './useImport.ts'
+import { type Semantic, useSemantic } from './useSemantic.ts'
 import { useTorrents } from './useTorrents.ts'
 
 const TYPING_MS = 250
@@ -58,6 +60,8 @@ export function App() {
     return () => clearInterval(timer)
   }, [importing, isEmpty, reload])
 
+  const semantic = useSemantic(!isEmpty, imports)
+
   const [toast, setToast] = useState<{ text: string } | null>(null)
   const notify = useCallback((text: string) => setToast({ text }), [])
   useEffect(() => {
@@ -68,7 +72,7 @@ export function App() {
 
   const settings = (
     <Settings
-      info={info} importing={importing} language={language}
+      info={info} importing={importing} semantic={semantic} language={language}
       onLanguage={(choice) => {
         prefs.set('language', choice)
         setLanguage(choice)
@@ -85,7 +89,7 @@ export function App() {
           <FirstRun importer={importer} />
         </>
       ) : (
-        <Browser info={info} revision={revision} imports={imports} importer={importer} notify={notify}>{settings}</Browser>
+        <Browser info={info} revision={revision} imports={imports} importer={importer} semantic={semantic} notify={notify}>{settings}</Browser>
       )}
       <OlderDumpDialog importer={importer} />
       <DropTarget onFile={(path) => (importing ? notify(i18n.t('errorBusy')) : void importer.start(path))} />
@@ -111,9 +115,9 @@ function useWindowWidth() {
   return useSyncExternalStore(subscribe, () => window.innerWidth)
 }
 
-type BrowserProps = { info: DbInfo; revision: number; imports: number; importer: Importer; notify(text: string): void; children: React.ReactNode }
+type BrowserProps = { info: DbInfo; revision: number; imports: number; importer: Importer; semantic: Semantic; notify(text: string): void; children: React.ReactNode }
 
-function Browser({ info, revision, imports, importer, notify, children }: BrowserProps) {
+function Browser({ info, revision, imports, importer, semantic, notify, children }: BrowserProps) {
   const i18n = useI18n()
   const { t } = i18n
 
@@ -123,6 +127,10 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
   const [scope, setScope] = useState(() => prefs.get<Scope>('scope', ['title', 'content', 'both'], 'title'))
   const [sort, setSort] = useState(() => prefs.get<Sort>('sort', ['date', 'size', 'name'], 'date'))
   const [dir, setDir] = useState(() => prefs.get<Query['dir']>('dir', ['asc', 'desc'], defaultDir(sort)))
+  const [wantsMeaning, setWantsMeaning] = useState(() => prefs.get('mode', ['words', 'meaning'], 'words') === 'meaning')
+  const [meaningOrder, setMeaningOrder] = useState<Order>({ sort: 'relevance', dir: 'desc' })
+  const canUseMeaning = canSearchByMeaning(semantic.status)
+  const byMeaning = wantsMeaning && canUseMeaning
   const [includeDeleted, setIncludeDeleted] = useState(false)
   const [categories, setCategories] = useState<CategoryNode[]>([])
   const [selected, setSelected] = useState<Selection>(new Set())
@@ -145,8 +153,16 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
     if (sort === 'relevance') changeSort('date')
   }
   const changeSort = (next: Sort) => {
-    setDir(next === sort && next !== 'relevance' ? (dir === 'asc' ? 'desc' : 'asc') : defaultDir(next))
+    const order = pickSearch(text, byMeaning, { sort, dir }, meaningOrder)
+    const nextDir = next === order.sort && next !== 'relevance' ? (order.dir === 'asc' ? 'desc' : 'asc') : defaultDir(next)
+    if (order.mode === 'meaning') return setMeaningOrder({ sort: next, dir: nextDir })
+    setDir(nextDir)
     setSort(next)
+  }
+  const changeMeaning = (on: boolean) => {
+    prefs.set('mode', on ? 'meaning' : 'words')
+    setWantsMeaning(on)
+    setMeaningOrder({ sort: 'relevance', dir: 'desc' })
   }
 
   const shownCategories = useRef(categories)
@@ -175,8 +191,8 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
   const snapshot = useSyncExternalStore(results.subscribe, results.snapshot)
   const everything = coversAll(categories, selected)
   const query = useMemo<Query>(
-    () => ({ mode: 'words', text: searchedText, scope, forumIds: everything ? [] : [...selected], includeDeleted, sort: validSort(sort, searchedText), dir }),
-    [searchedText, scope, selected, everything, includeDeleted, sort, dir]
+    () => ({ text: searchedText, scope, forumIds: everything ? [] : [...selected], includeDeleted, ...pickSearch(searchedText, byMeaning, { sort, dir }, meaningOrder) }),
+    [searchedText, scope, selected, everything, includeDeleted, sort, dir, byMeaning, meaningOrder]
   )
   useEffect(() => results.setQuery(query), [results, query])
 
@@ -261,6 +277,8 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
   const unfinished = importing ? null : info.pendingDumpDate
   const clearCategories = () => setSelected(new Set())
 
+  const order = pickSearch(text, byMeaning, { sort, dir }, meaningOrder)
+
   return (
     <div className="browser" style={{ '--side': `${side}px`, '--details': `${details}px` } as React.CSSProperties}>
       <nav className="side" aria-label={t('categories')}>
@@ -279,13 +297,17 @@ function Browser({ info, revision, imports, importer, notify, children }: Browse
       </nav>
       <Splitter className="at-side" label={t('resizeCategories')} side={1} value={side} min={200} max={sideMax} onChange={setSideWidth} />
       <main>
-        <SearchBar ref={searchField} text={text} scope={scope} onText={changeText} onScope={setScope} onMove={(step) => select(cursor + step)}>
+        <SearchBar
+          ref={searchField} text={text} scope={scope} byMeaning={byMeaning} canUseMeaning={canUseMeaning}
+          onText={changeText} onScope={setScope} onMeaning={changeMeaning} onMove={(step) => select(cursor + step)}
+        >
           {children}
         </SearchBar>
         <FilterBar
           total={snapshot.loaded ? snapshot.total : null} chips={chips} onRemove={(node) => setSelected(toggleNode(node, selected))} onClear={clearCategories}
-          sort={sort} dir={dir} hasText={text.trim() !== ''} onSort={changeSort}
+          sort={order.sort} dir={order.dir} hasText={text.trim() !== ''} onSort={changeSort}
         />
+        {order.mode === 'meaning' && semantic.status && <PartialNote status={semantic.status} />}
         <div className="content">
           <ResultList
             ref={list} results={snapshot} query={query} selectedId={selectedId} cursor={cursor} onSelect={select}
