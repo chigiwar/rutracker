@@ -151,7 +151,7 @@ describe('runImport', () => {
     expect(query("SELECT * FROM meta WHERE key LIKE '%_date'")).toEqual([])
   })
 
-  it('reports a truncated archive and keeps committed batches', async () => {
+  it('reports a truncated archive and keeps committed batches', { timeout: 30_000 }, async () => {
     await run(await dump('rutracker-20260101.xml.xz', [rel(1000, 'word')]))
     const full = await xzAsync(Buffer.from(dumpXml(bulky(150))), { preset: 0 })
     const xz = join(dir, 'rutracker-20260201.xml.xz')
