@@ -95,6 +95,25 @@ describe('SemanticService', () => {
     await phase(next, 'ready')
   })
 
+  it('can be paused and resumed while only changed releases are left', async () => {
+    const service = create()
+    service.start()
+    await phase(service, 'ready')
+    await service.close()
+    const db = openDb(dbPath, 'rw')
+    db.exec("UPDATE release SET fingerprint = x'01' WHERE id = 1")
+    db.close()
+    const { open, embedder } = gated()
+    const next = create({ openEmbedder: async () => embedder })
+    await phase(next, 'indexing')
+    const paused = next.pause()
+    open()
+    await paused
+    expect(next.status()).toMatchObject({ phase: 'paused', indexed: 12, total: 12 })
+    next.start()
+    await phase(next, 'ready')
+  })
+
   it('goes on by itself after a restart', async () => {
     const { open, embedder } = gated()
     const service = create({ openEmbedder: async () => embedder })

@@ -178,7 +178,7 @@ export class SemanticService {
 
   private phase(store: SemanticStore, incomplete: boolean): SemanticStatus['phase'] {
     if (this.error) return 'failed'
-    if (!store.running) return !hasModel(this.o.modelsDir, this.o.model) ? 'off' : incomplete ? 'paused' : 'ready'
+    if (!store.running) return !hasModel(this.o.modelsDir, this.o.model) ? 'off' : incomplete || store.paused ? 'paused' : 'ready'
     if (this.suspended) return 'waiting'
     return this.step ?? 'ready'
   }

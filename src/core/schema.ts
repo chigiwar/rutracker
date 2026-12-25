@@ -79,5 +79,6 @@ export function transaction(db: DatabaseSync, fn: () => void): void {
 export const raiseRevision = (db: DatabaseSync): void =>
   db.exec("INSERT INTO meta(key, value) VALUES ('releases_revision', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1")
 
-export const releasesRevision = (db: DatabaseSync): string | undefined =>
-  (db.prepare("SELECT value FROM meta WHERE key = 'releases_revision'").get() as { value: string } | undefined)?.value
+/** A database from before version 2 has no number until its releases change. */
+export const releasesRevision = (db: DatabaseSync): string =>
+  (db.prepare("SELECT value FROM meta WHERE key = 'releases_revision'").get() as { value: string } | undefined)?.value ?? '0'

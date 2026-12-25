@@ -6,8 +6,8 @@ const MAX_GENRE = 100
 // Tags and links take up much of a description, so more is read than is kept.
 const BEGINNING = 8000
 
-// `[b]Name[/b]:` and `[b]Name:[/b]`.
-const HEADING = /\[b\]\s*([^[\]\n:]{2,40}?)\s*(?::\s*\[\/b\]|\[\/b\]\s*:)/gi
+// `[b]Name[/b]:` and `[b]Name:[/b]`. The name starts with no space: otherwise a long run of spaces would take hours.
+const HEADING = /\[b\]\s*([^\s[\]:][^[\]\n:]{1,39}?)\s*(?::\s*\[\/b\]|\[\/b\]\s*:)/gi
 const SPOILER = /\[spoiler/i
 const PLOT = new Set([
   'описание', 'краткое описание', 'описание фильма', 'сюжет', 'о фильме', 'аннотация', 'содержание', 'краткое содержание', 'об игре', 'о книге',

@@ -151,3 +151,11 @@ describe('while an import runs', () => {
     clock.mockRestore()
   })
 })
+
+describe('changes', () => {
+  it('does not find a release by its old text until it is indexed again', async () => {
+    await add([{ id: 1, title: 'машина' }, { id: 2, title: 'машина' }])
+    await add([{ id: 1, title: 'музыка' }], false)
+    expect(await ids()).toEqual([2])
+  })
+})

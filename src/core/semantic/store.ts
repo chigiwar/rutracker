@@ -98,6 +98,11 @@ export class SemanticStore {
   set running(on: boolean) {
     setRunning(this.db, on)
   }
+
+  /** Whether it was turned off on purpose, unlike an index that came with the app. */
+  get paused(): boolean {
+    return getMeta(this.db, RUNNING) === '0'
+  }
 }
 
 export const isRunning = (db: DatabaseSync): boolean => getMeta(db, RUNNING) === '1'

@@ -61,3 +61,17 @@ describe('passage', () => {
     expect(passage('Название', 'Форум', '')).toBe('Название\nФорум')
   })
 })
+
+describe('hostile descriptions', () => {
+  it.each([
+    ['spaces after a tag', '[b]' + ' '.repeat(200_000) + 'x'],
+    ['spaces in many tags', ('[b]' + ' '.repeat(1000) + 'x').repeat(200)],
+    ['tags that never end', '[b]'.repeat(70_000)],
+    ['brackets', '['.repeat(200_000)]
+  ])('take no long time: %s', (_, content) => {
+    const started = performance.now()
+    excerpt(content)
+    excerpt(`[b]Описание[/b]: ${content}`)
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+})

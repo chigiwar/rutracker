@@ -81,8 +81,16 @@ export class SemanticSearcher {
       if (vector) scored.push({ id: vector.id, score: cosine(query, vector.v) })
     }
     scored.sort((a, b) => b.score - a.score || b.id - a.id)
-    const get = this.db.prepare(`SELECT ${ROW}, r.name_key AS nameKey FROM release r WHERE r.id = ?`)
-    return scored.slice(0, MAX_RESULTS).flatMap(({ id }) => (get.get(id) as Found | undefined) ?? [])
+    // A release that has changed since is not found by its old text.
+    const get = this.db.prepare(`SELECT ${ROW}, r.name_key AS nameKey FROM release r
+      JOIN semantic_release s ON s.id = r.id AND s.fingerprint = r.fingerprint WHERE r.id = ?`)
+    const found: Found[] = []
+    for (const { id } of scored) {
+      const row = get.get(id) as Found | undefined
+      if (row) found.push(row)
+      if (found.length === MAX_RESULTS) break
+    }
+    return found
   }
 
   private withSnippet({ nameKey, ...row }: Found): ReleaseRow {
@@ -135,7 +143,7 @@ export class SemanticSearcher {
     if (this.closed) return
     const revision = releasesRevision(this.db)
     const started = performance.now()
-    if (revision !== undefined && revision === this.revision) return
+    if (revision === this.revision) return
     if (started - this.loadedAt < this.loadTook * RELOAD_PAUSE) return
     const { last } = this.db.prepare('SELECT coalesce(max(id), 0) AS last FROM release').get() as { last: number }
     const forums = new Int32Array(last + 1)

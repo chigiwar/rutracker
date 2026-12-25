@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDb } from '../src/core/schema'
+import { openDb, releasesRevision } from '../src/core/schema'
 
 let dir: string
 let file: string
@@ -56,6 +56,7 @@ describe('openDb', () => {
     const a = openDb(file, 'rw')
     const b = openDb(file, 'rw')
     expect(a.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
+    expect(releasesRevision(a)).toBeDefined() // caches that depend on it would never last
     expect(b.prepare('SELECT count(*) AS n FROM semantic_release').get()).toEqual({ n: 0 })
     expect(a.prepare("SELECT rowid FROM fts WHERE fts MATCH 'ключ'").all()).toEqual([{ rowid: 1 }])
     expect(a.prepare('SELECT name FROM forum').all()).toEqual([{ name: 'x' }])
