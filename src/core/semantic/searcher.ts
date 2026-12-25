@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { zstdDecompressSync } from 'node:zlib'
 import type { ReleaseRow, SearchParams, SearchResult } from '../../shared/types.ts'
 import { releasesRevision } from '../schema.ts'
@@ -13,6 +14,8 @@ export const MAX_RESULTS = 200
 const CANDIDATES = 8000
 // While an import runs, categories are not read again more often than this many times the time it takes.
 const RELOAD_PAUSE = 10
+const BLOCKS_AT_ONCE = 200
+const TURN_MS = 20
 
 type Found = DbRow & { nameKey: string }
 
@@ -36,6 +39,9 @@ export class SemanticSearcher {
   private loadedAt = -Infinity
   private loadTook = 0
 
+  private loading = Promise.resolve()
+  private closed = false
+
   private hits: { key: string; rows: Found[] } | undefined
 
   constructor(db: DatabaseSync, store: SemanticStore, model: IndexModel) {
@@ -52,7 +58,7 @@ export class SemanticSearcher {
     // Later pages keep the results of the first one.
     if (p.offset === 0 || this.hits?.key !== key) {
       const [query] = await embedder.embed([text])
-      this.refresh()
+      await this.refresh()
       this.hits = { key, rows: this.find(query, p) }
     }
     const { rows } = this.hits!
@@ -90,17 +96,43 @@ export class SemanticSearcher {
     return snippet ? { ...toRow(row), snippet } : toRow(row)
   }
 
+  /** Reads the index ahead of the first search. For all releases that takes seconds. */
+  prepare(): Promise<void> {
+    return this.refresh()
+  }
+
+  /** The next search takes in all changes. */
+  importEnded(): void {
+    this.loadedAt = -Infinity
+  }
+
+  /** Resolves once nothing uses the database. */
+  async close(): Promise<void> {
+    this.closed = true
+    await this.loading.catch(() => {})
+  }
+
   /** Takes in what has been indexed or imported since. */
-  private refresh(): void {
-    for (const { no, ids, ns, bits } of this.store.blocksAfter(this.lastBlock)) {
-      const count = this.count + ids.length
-      if (count > this.ids.length) this.grow(count)
-      this.ids.set(ids, this.count)
-      this.ns.set(ns, this.count)
-      this.bits.set(bits, this.count * this.words)
-      this.count = count
-      this.lastBlock = no
+  private refresh(): Promise<void> {
+    return (this.loading = this.loading.catch(() => {}).then(() => this.load()))
+  }
+
+  /** Lets the process do other things meanwhile. */
+  private async load(): Promise<void> {
+    let blocks
+    while (!this.closed && (blocks = this.store.blocksAfter(this.lastBlock, BLOCKS_AT_ONCE)).length) {
+      for (const { no, ids, ns, bits } of blocks) {
+        const count = this.count + ids.length
+        if (count > this.ids.length) this.grow(count)
+        this.ids.set(ids, this.count)
+        this.ns.set(ns, this.count)
+        this.bits.set(bits, this.count * this.words)
+        this.count = count
+        this.lastBlock = no
+      }
+      await nextTurn()
     }
+    if (this.closed) return
     const revision = releasesRevision(this.db)
     const started = performance.now()
     if (revision !== undefined && revision === this.revision) return
@@ -109,11 +141,18 @@ export class SemanticSearcher {
     const forums = new Int32Array(last + 1)
     const deleted = new Uint8Array(last + 1).fill(1) // also those that do not exist
     // This index has all that is needed and is far smaller than the table.
-    const rows = this.db.prepare('SELECT id, forum_id AS forum, deleted FROM release INDEXED BY release_forum')
+    const rows = this.db.prepare('SELECT id, deleted FROM release INDEXED BY release_forum WHERE forum_id = ? AND id <= ?')
     rows.setReturnArrays(true)
-    for (const row of rows.iterate() as unknown as Iterable<[number, number, number]>) {
-      forums[row[0]] = row[1]
-      deleted[row[0]] = row[2]
+    let turn = started
+    for (const forum of this.db.prepare('SELECT id FROM forum').all() as { id: number }[]) {
+      for (const row of rows.iterate(forum.id, last) as unknown as Iterable<[number, number]>) {
+        forums[row[0]] = forum.id
+        deleted[row[0]] = row[1]
+      }
+      if (performance.now() - turn < TURN_MS) continue
+      await nextTurn()
+      if (this.closed) return
+      turn = performance.now()
     }
     this.forums = forums
     this.deleted = deleted

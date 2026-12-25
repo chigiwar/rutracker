@@ -39,6 +39,7 @@ update: node_modules
 	@$(MAKE_DB)
 
 app: node_modules
+	npm run fetch-llama
 	npm run build
 	npx electron-builder --dir
 

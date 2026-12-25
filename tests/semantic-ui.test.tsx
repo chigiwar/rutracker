@@ -73,7 +73,7 @@ describe('SemanticSettings', () => {
   it.each<[string, Partial<SemanticStatus>, RegExp, string | null, RegExp, string | null]>([
     ['off', { phase: 'off', indexed: 0, downloadedBytes: 0 }, /huggingface\.co/, 'Download and turn on', /huggingface\.co/, 'Скачать и включить'],
     ['downloading', { phase: 'downloading', downloadedBytes: 50 }, /Downloading the model: 50%/, 'Pause', /Модель скачивается: 50 %/, 'Приостановить'],
-    ['indexing', { secondsLeft: 7200 }, /25% indexed.*about 2 hours left/, 'Pause', /Проиндексировано 25 %.*осталось примерно 2 часа/, 'Приостановить'],
+    ['indexing', { secondsLeft: 7200 }, /25% indexed, about 2 hours left/, 'Pause', /Проиндексировано 25 %, осталось примерно 2 часа/, 'Приостановить'],
     ['paused', { phase: 'paused' }, /25% indexed/, 'Resume', /Проиндексировано 25 %/, 'Продолжить'],
     ['waiting', { phase: 'waiting' }, /Continues after the import/, null, /Продолжится после импорта/, null],
     ['ready', { phase: 'ready', indexed: 200 }, /All releases are indexed/, null, /Проиндексированы все раздачи/, null],

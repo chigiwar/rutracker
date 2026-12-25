@@ -39,7 +39,7 @@ export function SemanticSettings({ status, onStart, onPause }: Props) {
       )}
       {phase === 'indexing' && (
         <>
-          <p className="numbers">{t('semanticIndexed', { percent: percent(share) })} {timeText(i18n, status.secondsLeft)}</p>
+          <p className="numbers">{[t('semanticIndexed', { percent: percent(share) }), timeText(i18n, status.secondsLeft)].filter(Boolean).join(', ')}</p>
           <Bar share={share} />
           {pause}
         </>

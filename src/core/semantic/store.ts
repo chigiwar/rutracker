@@ -73,9 +73,9 @@ export class SemanticStore {
     this.total += added
   }
 
-  /** Blocks with a higher number than `no`, in order. */
-  blocksAfter(no: number): Block[] {
-    const rows = this.db.prepare('SELECT no, ids, ns, bits FROM semantic_block WHERE no > ? ORDER BY no').all(no) as
+  /** The next blocks with a higher number than `no`, in order. */
+  blocksAfter(no: number, limit = -1): Block[] {
+    const rows = this.db.prepare('SELECT no, ids, ns, bits FROM semantic_block WHERE no > ? ORDER BY no LIMIT ?').all(no, limit) as
       { no: number; ids: Uint8Array; ns: Uint8Array; bits: Uint8Array }[]
     return rows.map((r) => ({ no: r.no, ids: new Int32Array(aligned(r.ids)), ns: new Uint32Array(aligned(r.ns)), bits: new Uint32Array(aligned(r.bits)) }))
   }

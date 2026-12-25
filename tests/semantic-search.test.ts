@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb, raiseRevision } from '../src/core/schema.ts'
 import { runIndexer } from '../src/core/semantic/indexer.ts'
 import { MAX_RESULTS, SemanticSearcher } from '../src/core/semantic/searcher.ts'
@@ -122,5 +122,32 @@ describe('SemanticSearcher', () => {
   it.each(['!!!', 'a'.repeat(500), '"', '😀'])('takes any text: %s', async (text) => {
     await add([{ id: 1, title: 'машина' }])
     expect((await search({ text })).total).toBe(1)
+  })
+})
+
+describe('prepare', () => {
+  it('can be followed by searches at once, and each release is found once', async () => {
+    await add(many(300, 1, { title: 'машина', forumId: 5 }))
+    const prepared = searcher.prepare()
+    const [a, b] = await Promise.all([ids(), ids({ forumIds: [5] })])
+    await prepared
+    expect(new Set(a).size).toBe(100)
+    expect(b).toEqual(a)
+    await add([{ id: 1000, title: 'машина' }])
+    expect(await ids()).toContain(1000)
+  })
+})
+
+describe('while an import runs', () => {
+  it('reads the categories again only after a while, and at once when it has ended', async () => {
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000))
+    await add([{ id: 1, title: 'машина' }])
+    expect(await ids()).toEqual([1])
+    await add([{ id: 2, title: 'машина' }])
+    expect(await ids()).toEqual([1])
+    searcher.importEnded()
+    expect((await ids()).sort()).toEqual([1, 2])
+    clock.mockRestore()
   })
 })

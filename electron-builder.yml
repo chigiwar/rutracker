@@ -17,6 +17,10 @@ files:
   - '!node_modules/node-liblzma/{src,scripts}/**'
   - '!node_modules/node-liblzma/prebuilds/!(darwin-arm64)/**'
   - '!**/*.{map,d.ts,d.mts,d.cts,md}'
+# Runs the model of the search by meaning; from scripts/fetch-llama.mjs.
+extraResources:
+  - from: vendor/llama
+    to: llama
 asarUnpack:
   - '**/*.node'
 electronLanguages: [ru, en]

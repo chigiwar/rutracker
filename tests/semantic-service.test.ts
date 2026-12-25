@@ -7,6 +7,7 @@ import { runImport } from '../src/core/importer.ts'
 import { openDb } from '../src/core/schema.ts'
 import { ModelError, modelPath } from '../src/core/semantic/download.ts'
 import type { Embedder } from '../src/core/semantic/embedder.ts'
+import { SemanticSearcher } from '../src/core/semantic/searcher.ts'
 import { SemanticService, type ServiceOptions } from '../src/core/semantic/service.ts'
 import type { SearchParams, SemanticStatus } from '../src/shared/types.ts'
 import { fakeEmbedder, fakeModel } from './fixtures/embedder.ts'
@@ -113,7 +114,10 @@ describe('SemanticService', () => {
     service.start()
     expect(service.status().phase).toBe('waiting')
     await load(dbPath, 15)
+    const ended = vi.spyOn(SemanticSearcher.prototype, 'importEnded')
     service.resume()
+    expect(ended).toHaveBeenCalledTimes(1)
+    ended.mockRestore()
     await phase(service, 'ready')
     expect(service.status()).toMatchObject({ indexed: 15, total: 15 })
   })
@@ -159,6 +163,21 @@ describe('SemanticService', () => {
     await vi.waitFor(() => expect(closed).toHaveBeenCalled())
     await next.search({ ...params, text: 'y' })
     expect(openEmbedder.mock.calls.length).toBe(started + 1)
+  })
+
+  it('reads an existing index before the first search', async () => {
+    const service = create()
+    const prepare = vi.spyOn(SemanticSearcher.prototype, 'prepare')
+    service.status()
+    expect(prepare).not.toHaveBeenCalled() // nothing to search yet
+    service.start()
+    await phase(service, 'ready')
+    await service.close()
+    const next = create()
+    next.status()
+    expect(prepare).toHaveBeenCalledTimes(1)
+    await next.close() // even while it reads
+    prepare.mockRestore()
   })
 
   it('takes the index of a bundled database, but only if it has none', async () => {

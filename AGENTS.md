@@ -18,6 +18,8 @@ was run on macOS only; Windows and Linux are untested.
 - `make import [DUMP=<path>] [DB=<path>]`: new database from a dump, swapped in when complete.
   `make update`: the same dump into the existing database. Both use `scripts/make-db.ts`; the default
   `DB` is the user's real one
+- `npm run fetch-llama`: download `llama-server` for the search by meaning into `vendor/llama` (pinned,
+  checked by SHA-256). `make app` and `npm run dist` run it; `npm run dev` needs it once
 - `npm run dist`: build, then package a macOS arm64 app and dmg into `release/` (`electron-builder.yml`).
   There is no certificate: `scripts/adhoc-sign.mjs` gives the app an ad-hoc signature
 - `make app`, `make dmg`: package with an empty database. `make app-full`, `make dmg-full [DB=<path>]`:
@@ -31,6 +33,10 @@ Node runs `scripts/` and the import worker straight from source in tests, so `sr
 load import each other with the `.ts` extension and use only erasable TypeScript syntax.
 
 Design: `docs/superpowers/specs/2026-12-07-rutracker-browser-design.md`. Read it first.
+Search by meaning: `docs/superpowers/specs/2026-12-25-semantic-search-design.md`. Its code is in
+`src/core/semantic/`, run by `src/main/semantic-process.ts`. The index is in the database (`semantic_*`
+tables, schema version 2). Changing the model, or the text in `passage.ts`, needs a new `id` in
+`model.json`, which deletes every index: indexing takes 13-26 hours.
 
 ## Rules
 - The dump is about 32 GB of XML. Always stream it; never unpack it to disk or buffer it whole.

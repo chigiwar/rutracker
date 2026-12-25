@@ -112,6 +112,7 @@ export class SemanticService {
 
   resume(): void {
     this.suspended = false
+    this.opened?.searcher.importEnded()
     this.go()
     this.report()
   }
@@ -131,6 +132,7 @@ export class SemanticService {
     this.closed = true
     await this.stop()
     await this.endModel()
+    await this.opened?.searcher.close()
     this.opened?.db.close()
     this.opened = undefined
   }
@@ -150,6 +152,8 @@ export class SemanticService {
       db.close()
       throw e
     }
+    const { store, searcher } = this.opened
+    if (store.count() > 0 && hasModel(this.o.modelsDir, model)) searcher.prepare().catch((e) => console.error('index:', e)) // a search tries again
     this.go()
     return this.opened
   }

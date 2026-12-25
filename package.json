@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "import": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/import.ts",
-    "dist": "npm run build && electron-builder"
+    "fetch-llama": "node scripts/fetch-llama.mjs",
+    "dist": "npm run fetch-llama && npm run build && electron-builder"
   },
   "dependencies": {
     "node-liblzma": "^5.1.3",
