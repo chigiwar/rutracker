@@ -30,6 +30,9 @@ npm run dist    # сборка программы в release/
 `npm run dist` собирает программу для Mac с процессором Apple:
 `release/mac-arm64/RuTracker Browser.app` и `.dmg` рядом. На Windows и Linux программа не проверялась.
 
+На Linux `make linux` собирает программу в `release/linux-unpacked/`, а `make linux-install` добавляет её
+ярлык в меню приложений, на рабочий стол и в панель GNOME. `make linux-uninstall` убирает ярлык.
+
 ### Сборка с пустой и с заполненной базой
 
 ```sh
@@ -138,7 +141,8 @@ make update     # добавить новый дамп к текущей баз�
 
 ## Где лежит база
 
-`~/Library/Application Support/rutracker-browser/rutracker.db`, и рядом файлы `-wal` и `-shm`. Чтобы
+На Mac `~/Library/Application Support/rutracker-browser/rutracker.db`, на Linux
+`~/.config/rutracker-browser/rutracker.db`, и рядом файлы `-wal` и `-shm`. Чтобы
 начать заново, закройте программу и удалите все три. Полная сборка после этого снова
 возьмёт базу, которая была в ней. Другую папку для данных задаёт ключ
 `--user-data-dir=/полный/путь`.
@@ -171,6 +175,8 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
 
 - **Run:** `npm install`, then `npm run dev`. **Package** (macOS, Apple silicon): `npm run dist`, the
   result is in `release/`. Windows and Linux are untested.
+- **Linux:** `make linux` builds `release/linux-unpacked/`, `make linux-install` adds a launcher to the app
+  menu, the desktop and the GNOME dock, `make linux-uninstall` removes it.
 - **Empty or filled:** `make app` / `make dmg` package the app with an empty database, `make app-full` /
   `make dmg-full` with yours inside (`DB=<path>` for another). The first start of a filled build takes
   1.5-4 minutes without a window, because macOS scans all 18 GB. It never replaces existing releases.
@@ -180,7 +186,8 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
   of free space. "Update database" with a newer dump adds and updates releases.
 - **Import from the terminal:** `make import` makes a new database and replaces the old one when it is
   complete; `make update` adds a dump to the current one. Both take the newest dump in `~/Downloads`, or
-  `DUMP=<path>`.
+  `DUMP=<path>`, and write to the app's database (`~/Library/Application Support/rutracker-browser/`
+  on macOS, `~/.config/rutracker-browser/` on Linux), or `DB=<path>`.
 - **Interrupted update:** search still works, and a note below the categories names the dump that is not
   fully imported. Choose that file again to finish. Until then, any older dump needs a confirmation.
 - **Search:** all words must match, in any form. `"words in quotes"` must be adjacent and in order. The

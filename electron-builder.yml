@@ -15,12 +15,9 @@ files:
   # Browser builds, and prebuilt binaries for other systems.
   - '!node_modules/webtorrent/dist/**'
   - '!node_modules/node-liblzma/{src,scripts}/**'
-  - '!node_modules/node-liblzma/prebuilds/!(darwin-arm64)/**'
+  # Not in `files` of a platform: a list there that only excludes brings in the whole project folder.
+  - '!node_modules/node-liblzma/prebuilds/!(${platform}-${arch})/**'
   - '!**/*.{map,d.ts,d.mts,d.cts,md}'
-# Runs the model of the search by meaning; from scripts/fetch-llama.mjs.
-extraResources:
-  - from: vendor/llama
-    to: llama
 asarUnpack:
   - '**/*.node'
 electronLanguages: [ru, en]
@@ -32,6 +29,10 @@ npmRebuild: false
 # app the ad-hoc signature without which macOS does not start it on arm64.
 afterPack: scripts/adhoc-sign.mjs
 mac:
+  # Runs the model of the search by meaning; from scripts/fetch-llama.mjs, which has only this platform.
+  extraResources:
+    - from: vendor/llama
+      to: llama
   category: public.app-category.utilities
   icon: build/icon.png
   identity: null
@@ -40,3 +41,7 @@ mac:
       arch: arm64
     - target: dmg
       arch: arm64
+linux:
+  target:
+    - target: dir
+      arch: x64
