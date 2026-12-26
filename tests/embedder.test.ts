@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Embedder, openEmbedder } from '../src/core/semantic/embedder.ts'
 import model from '../src/core/semantic/model.json' with { type: 'json' }
+import { llamaFolder } from '../src/shared/llama.ts'
 
 const server = resolve('tests/fixtures/llama-server.mjs')
 const spec = { dims: 4, maxTokens: 512 }
@@ -81,9 +82,10 @@ describe('openEmbedder', () => {
 
 // The real model: SEMANTIC_MODEL=<file.gguf> npx vitest run tests/embedder.test.ts, after node scripts/fetch-llama.mjs
 const real = process.env.SEMANTIC_MODEL
-describe.skipIf(!real || !existsSync('vendor/llama/llama-server'))('the real model', () => {
+const realServer = resolve('vendor/llama', llamaFolder(process.platform, process.arch), 'llama-server')
+describe.skipIf(!real || !existsSync(realServer))('the real model', () => {
   it('understands both languages and survives odd texts', { timeout: 60_000 }, async () => {
-    opened = await openEmbedder({ server: resolve('vendor/llama/llama-server'), model: real!, spec: model })
+    opened = await openEmbedder({ server: realServer, model: real!, spec: model })
     const [q, same, other, ...odd] = await opened.embed([
       'человек проживает один и тот же день', 'a man relives the same day', 'lossless jazz collection', '', '!!!', '😀'.repeat(2000)
     ])

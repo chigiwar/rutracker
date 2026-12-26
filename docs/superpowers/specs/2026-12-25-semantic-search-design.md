@@ -95,3 +95,5 @@ These replace what the sections above say on the same points.
   Details deep in a long description are not found.
 - **Runtime:** the official `llama-server` of llama.cpp as a child process, because the Node library
   embeds one text at a time. It listens on a Unix socket only, never on a network port.
+  Linux x64 gets the build for processors only, which starts without graphics drivers. Its vectors equal
+  those of the Mac, so an index can be copied between the two.

@@ -2,6 +2,7 @@ import { stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, type BrowserWindow, clipboard, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, powerSaveBlocker, shell } from 'electron'
 import { type Api, API_METHODS, type ApiErrorCode, type ApiMethod, type ApiReply, channel, DROPPED_CHANNEL, PROGRESS_CHANNEL, type SaveTorrentResult, SEMANTIC_CHANNEL } from '../shared/api.ts'
+import { llamaFolder } from '../shared/llama.ts'
 import type { ImportError, ImportOutcome, SearchParams, SearchResult, SemanticStatus } from '../shared/types.ts'
 import type { ImporterMethods } from './importer-process.ts'
 import type { QueryMethods } from './query-process.ts'
@@ -98,7 +99,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): { isImportin
   const dbPath = join(app.getPath('userData'), 'rutracker.db')
   const query = new Background<QueryMethods>('query-process', [dbPath])
   const torrents = new Background<TorrentMethods>('torrent-process')
-  const semanticArgs = [dbPath, join(app.getPath('userData'), 'models'), join(app.getAppPath(), 'vendor', 'llama', 'llama-server')]
+  const semanticArgs = [dbPath, join(app.getPath('userData'), 'models'), join(app.getAppPath(), 'vendor', 'llama', llamaFolder(process.platform, process.arch), 'llama-server')]
   const semanticProcess = new Background<SemanticMethods>('semantic-process', semanticArgs, (status) => showSemantic(status as SemanticStatus), () => {
     if (!lastSemantic) return
     const { phase } = lastSemantic

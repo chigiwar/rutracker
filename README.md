@@ -32,6 +32,7 @@ npm run dist    # сборка программы в release/
 
 На Linux `make linux` собирает программу в `release/linux-unpacked/`, а `make linux-install` добавляет её
 ярлык в меню приложений, на рабочий стол и в панель GNOME. `make linux-uninstall` убирает ярлык.
+Поиску по смыслу нужна библиотека `libgomp1`: `sudo apt install libgomp1`, если её нет.
 
 ### Сборка с пустой и с заполненной базой
 
@@ -130,13 +131,18 @@ make update     # добавить новый дамп к текущей баз�
 - После обновления базы индексируются только новые и изменённые раздачи.
 - Индекс лежит в самой базе и занимает около 1,5 ГБ. Полная сборка берёт его с собой, и он попадает даже в
   уже существующую базу, если в ней индекса нет. Модель на новом компьютере скачивается отдельно.
+- На Linux модель работает на процессоре, без видеокарты, и индекс строится в несколько раз дольше. Быстрее
+  скопировать файл `rutracker.db` с Mac, где индекс готов: закройте программу на обоих компьютерах, а на
+  Linux удалите старые `rutracker.db-wal` и `rutracker.db-shm`. Индекс подходит обеим системам,
+  а модель (241 МБ) скачается при первом запуске сама, потому что поиск в этой базе уже включён.
 
 ## Что видно другим
 
 - **«Сохранить .torrent»** подключается к трекеру, сети DHT и другим участникам раздачи. Они увидят
   ваш IP-адрес. Скачивается только описание торрента, не содержимое.
 - **Картинки** в описаниях загружаются только по вашей команде. Сайты, где они лежат, увидят ваш IP-адрес.
-- **Модель** для поиска по смыслу скачивается один раз с huggingface.co, и только после нажатия кнопки.
+- **Модель** для поиска по смыслу скачивается один раз с huggingface.co, и только после нажатия
+  кнопки или если вы скопировали базу, в которой он уже включён.
 - Поиск, в том числе по смыслу, просмотр и копирование magnet-ссылки в сеть не выходят.
 
 ## Где лежит база
@@ -177,6 +183,9 @@ Desktop app for browsing and searching a local copy of the unofficial RuTracker 
   result is in `release/`. Windows and Linux are untested.
 - **Linux:** `make linux` builds `release/linux-unpacked/`, `make linux-install` adds a launcher to the app
   menu, the desktop and the GNOME dock, `make linux-uninstall` removes it.
+  Search by meaning needs `libgomp1` and runs on the processor, so indexing takes several times longer:
+  copy `rutracker.db` from a Mac that has the index instead, with the app closed on both.
+  The model (241 MB) then downloads by itself on the first start.
 - **Empty or filled:** `make app` / `make dmg` package the app with an empty database, `make app-full` /
   `make dmg-full` with yours inside (`DB=<path>` for another). The first start of a filled build takes
   1.5-4 minutes without a window, because macOS scans all 18 GB. It never replaces existing releases.

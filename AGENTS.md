@@ -18,15 +18,15 @@ was run on macOS only; Windows and Linux are untested.
 - `make import [DUMP=<path>] [DB=<path>]`: new database from a dump, swapped in when complete.
   `make update`: the same dump into the existing database. Both use `scripts/make-db.ts`; the default
   `DB` is the user's real one, in Electron's `userData` for macOS or Linux
-- `npm run fetch-llama`: download `llama-server` for the search by meaning into `vendor/llama` (pinned,
-  checked by SHA-256). `make app` and `npm run dist` run it; `npm run dev` needs it once. macOS arm64
-  only: on Linux the app works without the search by meaning
+- `npm run fetch-llama`: download `llama-server` for the search by meaning into `vendor/llama/<os-arch>`
+  (pinned, checked by SHA-256; macOS arm64 and Linux x64). `make app`, `make linux` and `npm run dist` run
+  it; `npm run dev` needs it once. The Linux one uses the processor only and needs `libgomp1`
 - `npm run dist`: build, then package a macOS arm64 app and dmg into `release/` (`electron-builder.yml`).
   There is no certificate: `scripts/adhoc-sign.mjs` gives the app an ad-hoc signature
 - `make app`, `make dmg`: package with an empty database. `make app-full`, `make dmg-full [DB=<path>]`:
   with a database in the app's `Resources`, which `src/core/seed.ts` copies to the data folder on the
   first start. Copy databases with `cp -c`: Node cannot clone files on macOS
-- Linux: `npm run build && npx electron-builder --linux dir` gives `release/linux-unpacked/`. On Ubuntu
+- Linux: `npm run fetch-llama && npm run build && npx electron-builder --linux dir` gives `release/linux-unpacked/`. On Ubuntu
   24.04+ Electron aborts with a `chrome-sandbox` error unless an AppArmor profile with `userns` covers
   its binary (both `node_modules/electron/dist/electron` and the packaged one). Never use `--no-sandbox`
 - `make linux`: the same build. `make linux-install`: a launcher for it in the app menu, on the desktop and

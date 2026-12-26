@@ -71,8 +71,9 @@ dmg-full: app-full
 	hdiutil create -ov -fs APFS -format ULFO -volname "$(NAME)" -srcfolder release/full "$(FULL_DMG)"
 
 linux: node_modules
+	npm run fetch-llama linux-x64
 	npm run build
-	npx electron-builder --linux dir
+	npx electron-builder --linux dir --x64
 
 # The launcher runs the build in place: rebuild with `make linux` and it keeps working. On Ubuntu 24.04+
 # an AppArmor profile with `userns` must cover $(LINUX_BIN) (see AGENTS.md).

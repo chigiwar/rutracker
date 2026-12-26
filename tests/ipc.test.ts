@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerIpc, torrentFileName } from '../src/main/ipc'
 import { type ApiMethod, type ApiReply, isSuperseded } from '../src/shared/api'
+import { llamaFolder } from '../src/shared/llama'
 
 type Call = { id: number; method: string; args: unknown[] }
 
@@ -252,7 +253,7 @@ describe('search by meaning', () => {
   it('goes to its own process, unless there is no text', async () => {
     const found = call('search', meaning)
     const semantic = await child('semantic-process')
-    expect(semantic.args).toEqual([join('/data', 'rutracker.db'), join('/data', 'models'), join('/app', 'vendor', 'llama', 'llama-server')])
+    expect(semantic.args).toEqual([join('/data', 'rutracker.db'), join('/data', 'models'), join('/app', 'vendor', 'llama', llamaFolder(process.platform, process.arch), 'llama-server')])
     const { args, answer } = await semantic.next('search')
     expect(args).toEqual([meaning])
     answer(1)
